@@ -241,11 +241,39 @@ impressora) vive aqui.
 Desde a v1.3.0, `labels_for_items(items, ring=False)` expande apenas os
 itens do rolo escolhido; `to_label_data()` delega a ele com o mesmo
 resultado. Com `ring=True`, `categoria` recebe o material de
-`ring_material()`. As funções `is_ring()` e `ring_material()` classificam o
-produto pelos campos de classificação (`display_category`,
-`categoria_visual`, `subcategoria_visual` e `ring_fields`, que guarda os
-valores brutos das colunas CATEGORIA/SUBCATEGORIA lidos pelo
-`CatalogRepository` sem alterar o mapeamento global).
+`ring_material()`. A classificação não vive aqui: o adapter só a reexporta
+por compatibilidade.
+
+### 7.1 Classificação do modelo de etiqueta (v1.3.0)
+
+`core/label_classification.py` decide o modelo de cada produto pelos campos
+de classificação (`display_category`, `categoria_visual`,
+`subcategoria_visual` e `ring_fields`, os valores brutos das colunas
+CATEGORIA/SUBCATEGORIA lidos pelo `CatalogRepository` sem alterar o
+mapeamento global). A descrição livre, o preço e o fornecedor nunca
+classificam.
+
+- `is_ring()`: a primeira palavra é ANEL, ANÉIS, ALIANÇA ou ALIANÇAS, sem
+  considerar caixa e acentos.
+- `ring_material()`: um dos cinco materiais; ausente ou conflitante gera
+  `ValueError` com o código.
+- `label_kind()`: `STANDARD`, `RING` ou `RING_WITHOUT_MATERIAL`. Este último
+  vale só para anéis de origem Jueri sem material: formam um grupo próprio,
+  impresso no modelo Padrão apenas após confirmação explícita. Anéis do
+  Excel sem material continuam no lote de anéis, que é bloqueado sem
+  afetar o lote Padrão.
+
+### 7.2 Consolidação entre origens (v1.3.0)
+
+`core/queue_consolidation.py` trata o mesmo código incluído pelo Excel e
+pelo Jueri. `plan_addition()` não altera a fila: apenas identifica a origem
+Excel e a Jueri e lista os conflitos nos dados impressos (descrição, preço,
+numeração; categoria no modelo Padrão; material no anel). `apply_addition()`
+usa o cadastro do Excel, ou o escolhido pelo operador, e soma as
+quantidades. Usa somente a API pública da `PrintQueue`, que fica inalterada.
+Inclusões da mesma origem mantêm o comportamento da v1.2.0
+(`add_or_increment`, preservando o primeiro cadastro). A interface só
+apresenta o conflito ao operador.
 
 ## 8. LabelData
 

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
@@ -29,9 +30,27 @@ DEFAULT_EXECUTABLE = (
 )
 
 STILL_ACTIVE = 259
+CHECKS = ("started_and_alive", "isolated_app_data_created", "independent_working_directory")
+# A inicialização do one-file depende de E/S de disco (extração em TEMP e
+# carga de DLLs). Espera-se pela criação do perfil até este limite, em vez de
+# uma espera fixa; o processo ainda precisa continuar vivo por wait_seconds.
+STARTUP_TIMEOUT_SECONDS = 60.0
 
 
-def run_smoke_test(executable: Path, wait_seconds: float = 5.0) -> dict[str, bool]:
+def _wait_for_profile(process_handle: Any, profile: Path, timeout: float) -> float | None:
+    started = time.monotonic()
+    while time.monotonic() - started < timeout:
+        if profile.is_dir():
+            return round(time.monotonic() - started, 2)
+        if win32process.GetExitCodeProcess(process_handle) != STILL_ACTIVE:
+            return None
+        time.sleep(0.1)
+    return None
+
+
+def run_smoke_test(
+    executable: Path, wait_seconds: float = 5.0, startup_timeout: float = STARTUP_TIMEOUT_SECONDS
+) -> dict[str, Any]:
     executable = executable.resolve(strict=True)
 
     with tempfile.TemporaryDirectory(prefix="SantaRubi-Release-Smoke-") as temporary:
@@ -71,15 +90,21 @@ def run_smoke_test(executable: Path, wait_seconds: float = 5.0) -> dict[str, boo
                 startup,
             )
             win32job.AssignProcessToJobObject(job, process_handle)
+            started = time.monotonic()
             win32process.ResumeThread(thread_handle)
-            time.sleep(wait_seconds)
+            profile = local_app_data / "Santa Rubi Label Studio"
+            startup_seconds = _wait_for_profile(process_handle, profile, startup_timeout)
+            remaining = wait_seconds - (time.monotonic() - started)
+            if remaining > 0:
+                time.sleep(remaining)
 
             alive = win32process.GetExitCodeProcess(process_handle) == STILL_ACTIVE
-            app_data_created = (local_app_data / "Santa Rubi Label Studio").is_dir()
+            app_data_created = profile.is_dir()
             return {
                 "started_and_alive": alive,
                 "isolated_app_data_created": app_data_created,
                 "independent_working_directory": smoke_root != executable.parent,
+                "startup_seconds": startup_seconds,
             }
         finally:
             # O one-file usa um processo pai e um filho. Encerra o Job de
@@ -107,7 +132,7 @@ def main() -> int:
     result = run_smoke_test(args.executable)
     for key, value in result.items():
         print(f"{key}={value}")
-    return 0 if all(result.values()) else 1
+    return 0 if all(result[check] is True for check in CHECKS) else 1
 
 
 if __name__ == "__main__":

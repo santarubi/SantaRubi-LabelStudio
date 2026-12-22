@@ -111,7 +111,7 @@ class CatalogTabPrintFlowTests(unittest.TestCase):
             {
                 "DIP-15": [
                     {"CODIGO": "1001", "DESCRICAO": "Anel Coração", "PRECO": 59.9,
-                     "CATEGORIA": "Aneis", "NUMERO": "16", "QTD": 2},
+                     "CATEGORIA": "Colares", "NUMERO": "16", "QTD": 2},
                     {"CODIGO": "1002", "DESCRICAO": "Brinco Flor", "PRECO": 89.9,
                      "CATEGORIA": "Brincos", "NUMERO": "", "QTD": 3},
                 ],

@@ -41,8 +41,10 @@ from core.print_item import PrintItem, normalize_quantity
 from core.print_layout import BATCH_COLUMN_PITCH, BATCH_ROW_COLUMNS
 from core.print_log import log_print_job
 from core.print_queue import PrintQueue
-from core.print_queue_adapter import PrintQueueAdapter, is_ring, ring_material
+from core.label_classification import LabelKind, label_kind, ring_material
+from core.print_queue_adapter import PrintQueueAdapter
 from core.printer import PrinterService
+from core.queue_consolidation import QueueAddition, apply_addition, plan_addition
 from core.queue_feedback import describe_queue_addition
 from core.table_state import apply_column_widths, get_column_widths
 from core.zpl_builder import ZplBuilder
@@ -62,8 +64,9 @@ PRODUCTS_PANEL_MIN_HEIGHT = 220
 class _RollDialog(simpledialog.Dialog):
     """Só um lote por vez. Fechar a janela ou pressionar Esc cancela o envio."""
 
-    def __init__(self, parent: tk.Misc, standard: int, rings: int) -> None:
+    def __init__(self, parent: tk.Misc, standard: int, rings: int, pending: int = 0) -> None:
         self.counts = {False: standard, True: rings}
+        self.pending = pending
         super().__init__(parent, title=f"{APP_TITLE} · Escolher etiqueta")
 
     def body(self, master: tk.Frame) -> None:
@@ -85,6 +88,14 @@ class _RollDialog(simpledialog.Dialog):
                 quantity = "1 etiqueta" if count == 1 else f"{count} etiquetas"
                 ttk.Button(master, style="Primary.TButton", text=f"{name}    •    {quantity}",
                            command=lambda choice=ring: self._choose(choice)).pack(fill="x", padx=12, pady=4)
+        if self.pending:
+            quantity = "1 etiqueta" if self.pending == 1 else f"{self.pending} etiquetas"
+            ttk.Label(master, style="Subtitle.TLabel",
+                      text="Anéis do Jueri sem material: a etiqueta de anel pode ser gerada pela planilha Excel.").pack(
+                anchor="w", padx=12, pady=(8, 2))
+            ttk.Button(master, style="App.TButton",
+                       text=f"Anéis do Jueri no modelo Padrão · 30 × 15 mm    •    {quantity}",
+                       command=lambda: self._choose("pending")).pack(fill="x", padx=12, pady=4)
 
     def buttonbox(self) -> None:
         ttk.Button(self, text="Cancelar", style="App.TButton", command=self.cancel).pack(pady=(0, 12))
@@ -92,6 +103,42 @@ class _RollDialog(simpledialog.Dialog):
 
     def _choose(self, choice: bool | str) -> None:
         self.result = choice
+        self.cancel()
+
+
+class _ConflictDialog(simpledialog.Dialog):
+    """Mesmo código pelo Excel e pelo Jueri com dados diferentes. Esc cancela a inclusão."""
+
+    def __init__(self, parent: tk.Misc, plan: QueueAddition) -> None:
+        self.plan = plan
+        super().__init__(parent, title=f"{APP_TITLE} · Conferir inclusão")
+
+    def body(self, master: tk.Frame) -> None:
+        self.configure(background=SURFACE)
+        master.configure(background=SURFACE)
+        ttk.Label(master, text=f"Código {self.plan.product.codigo} já está na fila por outra origem",
+                  style="AboutTitle.TLabel").grid(row=0, column=0, columnspan=3, sticky="w", padx=12, pady=(12, 4))
+        ttk.Label(master, style="Subtitle.TLabel",
+                  text="Os dados abaixo diferem. Escolha qual cadastro usar ou cancele a inclusão.").grid(
+            row=1, column=0, columnspan=3, sticky="w", padx=12, pady=(0, 8))
+        for column, header in enumerate(("Campo", "Planilha Excel", "Jueri")):
+            ttk.Label(master, text=header, style="Subtitle.TLabel").grid(row=2, column=column, sticky="w", padx=12)
+        for row, conflict in enumerate(self.plan.conflicts, start=3):
+            for column, value in enumerate((conflict.field, conflict.excel or "—", conflict.jueri or "—")):
+                ttk.Label(master, text=value, wraplength=220).grid(row=row, column=column, sticky="w", padx=12, pady=2)
+
+    def buttonbox(self) -> None:
+        box = ttk.Frame(self)
+        box.pack(fill="x", padx=12, pady=12)
+        ttk.Button(box, text="Usar dados da planilha Excel", style="Primary.TButton",
+                   command=lambda: self._choose(self.plan.excel)).pack(side="left", padx=(0, 6))
+        ttk.Button(box, text="Usar dados do Jueri", style="App.TButton",
+                   command=lambda: self._choose(self.plan.jueri)).pack(side="left", padx=6)
+        ttk.Button(box, text="Cancelar inclusão", style="App.TButton", command=self.cancel).pack(side="right")
+        self.bind("<Escape>", self.cancel)
+
+    def _choose(self, product: CatalogProduct) -> None:
+        self.result = product
         self.cancel()
 
 
@@ -684,12 +731,14 @@ class CatalogTab:
         updated = 0
         for iid in selected_ids:
             product = self.catalog_filtered_products[int(iid)]
-            if self.print_queue.contains(product):
+            existed = self.print_queue.contains(product)
+            print_item = self.service.create_print_item(product)
+            if not self._include_in_queue(product, print_item.quantity):
+                continue
+            if existed:
                 updated += 1
             else:
                 added += 1
-            print_item = self.service.create_print_item(product)
-            self.print_queue.add_or_increment(product, quantity=print_item.quantity)
 
         self._refresh_queue_view()
         self.catalog_toast.show(describe_queue_addition(added, updated))
@@ -702,8 +751,19 @@ class CatalogTab:
         nenhuma lógica nova. A quantidade inicial vem de
         attributes["default_quantity"] (mesma convenção do Excel)."""
         default_quantity = product.attributes.get("default_quantity")
-        self.print_queue.add_or_increment(product, quantity=default_quantity)
+        self._include_in_queue(product, default_quantity)
         self._refresh_queue_view()
+
+    def _include_in_queue(self, product: CatalogProduct, quantity: object) -> bool:
+        """A regra de consolidação vive em core; aqui só se pergunta ao operador."""
+        plan = plan_addition(self.print_queue, product, quantity)
+        chosen = None
+        if plan.conflicts:
+            chosen = _ConflictDialog(self._tk_root, plan).result
+            if chosen is None:
+                return False
+        apply_addition(self.print_queue, plan, chosen)
+        return True
 
     def _on_remove_from_queue(self) -> None:
         if self._printing_in_progress or self._selected_queue_codigo is None:
@@ -924,7 +984,10 @@ class CatalogTab:
             codigo_text = item.product.codigo
             if self._queue_is_global_lateral:
                 roll = "Padrão 30 × 15 mm"
-                if is_ring(item.product):
+                kind = label_kind(item.product)
+                if kind is LabelKind.RING_WITHOUT_MATERIAL:
+                    roll = "Anel · material indisponível no Jueri"
+                elif kind is LabelKind.RING:
                     try:
                         material = ring_material(item.product)
                     except ValueError:
@@ -1035,9 +1098,10 @@ class CatalogTab:
             messagebox.showwarning(APP_TITLE, "Selecione uma impressora antes de imprimir.")
             return
 
-        groups: dict[bool, list[PrintItem]] = {False: [], True: []}
+        kinds = {LabelKind.STANDARD: False, LabelKind.RING: True, LabelKind.RING_WITHOUT_MATERIAL: "pending"}
+        groups: dict[bool | str, list[PrintItem]] = {False: [], True: [], "pending": []}
         for item in self.print_queue:
-            groups[is_ring(item.product)].append(item)
+            groups[kinds[label_kind(item.product)]].append(item)
 
         # Sempre exibir o formato, inclusive se nenhum produto foi identificado como anel.
         snapshot = [(item.product.codigo, item.quantity) for item in self.print_queue]
@@ -1045,7 +1109,9 @@ class CatalogTab:
         try:
             standard_count = sum(item.quantity for item in groups[False])
             ring_count = sum(item.quantity for item in groups[True])
-            choice = _RollDialog(self._tk_root, standard_count, ring_count).result
+            pending_count = sum(item.quantity for item in groups["pending"])
+            extra = {"pending": pending_count} if pending_count else {}
+            choice = _RollDialog(self._tk_root, standard_count, ring_count, **extra).result
         finally:
             self._choosing_roll = False
         if choice is None:
@@ -1060,6 +1126,9 @@ class CatalogTab:
         elif isinstance(choice, bool) and groups[choice]:
             ring = choice
             selected = groups[ring]
+        elif choice == "pending" and groups["pending"] and self._confirm_pending_as_standard(groups["pending"]):
+            ring = False
+            selected = groups["pending"]
         else:
             return
         try:
@@ -1077,6 +1146,17 @@ class CatalogTab:
             daemon=True,
         )
         thread.start()
+
+    def _confirm_pending_as_standard(self, items: list[PrintItem]) -> bool:
+        codes = ", ".join(item.product.codigo for item in items)
+        return messagebox.askyesno(
+            APP_TITLE,
+            f"Anéis do Jueri sem material: {codes}.\n\n"
+            "O material necessário para a etiqueta especial de anel não está disponível na API Jueri. "
+            "A etiqueta especial pode ser gerada incluindo o produto pela planilha Excel.\n\n"
+            "Imprimir estes itens no modelo convencional (Padrão · 30 × 15 mm · 3 colunas)?",
+            icon="warning",
+        )
 
     def _run_queue_print_job(
         self, labels: list[LabelData], printer_name: str, quantities: dict[str, int], ring: bool

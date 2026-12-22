@@ -113,16 +113,19 @@ Registrar apenas mudanças relevantes para o projeto.
   incorporada do pacote V6 validado fisicamente.
 - Seletor de rolo na fila universal: um formato físico por lote, impressão de
   uma etiqueta de anel de teste e remoção apenas das quantidades confirmadas.
-- Classificação de anéis (`is_ring()`) e material (`ring_material()`) em
-  `core/print_queue_adapter.py`, pelos campos de classificação do cadastro.
+- Classificação de anéis e material em `core/label_classification.py`
+  (`is_ring()`, `ring_material()`, `label_kind()`), separada da conversão
+  feita pelo `PrintQueueAdapter`. Aceita plurais ANÉIS/ALIANÇAS.
+- Consolidação do mesmo código entre Excel e Jueri em
+  `core/queue_consolidation.py`, independente da ordem de inclusão.
 
 ## Compatibilidade
 
 - ZPL convencional idêntico à v1.2.0 (comparação byte a byte, zero
   divergências). Integração Jueri, planilha e configurações inalteradas.
 - Produtos Jueri recebem apenas `categoria` (nome de `fk_categoria_id`). Um
-  produto Jueri classificado como anel sem material reconhecível é bloqueado
-  no lote de anéis com o código informado.
+  anel vindo só do Jueri fica em grupo próprio e pode ser impresso no modelo
+  convencional da v1.2.0 mediante confirmação explícita do operador.
 
 ---
 

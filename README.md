@@ -52,20 +52,30 @@ feita em um lugar vale para as duas.
   cada pesquisa, só ao clicar em "Recarregar Catálogo".
 - Painel de configuração recolhível, para maximizar o espaço da tabela.
 - **Fila de Impressão** num painel lateral: adicionar produtos selecionados
-  (sem duplicar — incrementa a quantidade se o produto já estiver na fila),
+  (sem duplicar — incrementa a quantidade se o produto já estiver na fila;
+  quando o mesmo código chega pelo Excel e pelo Jueri, vale o cadastro da
+  planilha e divergências de dados são mostradas ao operador antes da
+  inclusão),
   remover, limpar, ajustar quantidade (`[-]`/`[+]` ou edição direta por
   duplo clique), atalho DEL para remover o item selecionado.
-- Botão "Imprimir Fila": converte a fila para o motor de impressão existente
-  em uma thread separada (interface nunca trava), com confirmação de
-  sucesso, opção de limpar a fila ao final, e tratamento de erro que nunca
-  descarta a fila.
+- Botão "Imprimir Fila": pergunta qual rolo está na impressora (Padrão
+  30 × 15 mm ou Anel 95 × 12 mm) e envia só o grupo escolhido, em uma
+  thread separada (interface nunca trava). Após confirmar o sucesso, o
+  operador pode retirar da fila apenas as etiquetas impressas; itens do
+  outro rolo, pendentes ou incluídos durante a impressão permanecem. Erros
+  nunca descartam a fila.
+- Anéis vindos só do Jueri não trazem o material: ficam em um grupo próprio,
+  que só imprime no modelo Padrão após confirmação explícita. A etiqueta de
+  anel desses produtos pode ser gerada incluindo-os pela planilha Excel.
 - Log de cada trabalho de impressão (`data/print_log.txt`): horário,
   produtos, etiquetas, tempo total e resultado.
 
 ## Requisitos
 
 - Windows (testado com impressora ELGIN L42PRO FULL via spooler `RAW`).
-- Python 3.12.
+- Python 3.14.6 x64: versão usada nos testes e exigida pelo build oficial
+  (ver "Ambientes" abaixo). Versões anteriores desta documentação citavam
+  3.12; a v1.3.0 não foi verificada em 3.12.
 - Uma impressora térmica instalada e visível no Windows (`win32print`).
 
 ## Instalação
@@ -92,6 +102,23 @@ python app.py
 
 Isso abre a janela principal com as abas "API Jueri" e "Planilha Excel". A fila
 universal permanece visível na lateral direita ao alternar entre elas.
+
+## Ambientes
+
+| | Desenvolvimento | Build oficial de produção |
+|---|---|---|
+| Python | ambiente local do desenvolvedor; v1.3.0 testada em 3.14.6 x64 | exatamente 3.14.6 x64 (validado por `scripts/build_release.py`) |
+| Dependências | `requirements.txt` (sem versões fixadas) | `requirements-release.txt` (versões fixadas e conferidas pelo build) |
+| Execução | `python app.py`, testes com `python -m unittest discover -s tests` | `python scripts/build_release.py` e `python scripts/smoke_release.py` |
+
+O build recusa Python ou dependências divergentes. No Windows, prefira chamar o
+interpretador 3.14.6 pelo caminho completo: outros `python` no `PATH` podem
+ser de outra versão. Para não tocar o `config.json` de produção, rode os
+testes com `LOCALAPPDATA` apontando para uma pasta temporária.
+
+O smoke test espera a criação do perfil isolado por até 60 s. A inicialização
+do one-file depende de E/S de disco, e o processo ainda precisa permanecer
+vivo por pelo menos 5 s.
 
 ## Build de produção
 
@@ -158,7 +185,7 @@ cada módulo e o fluxo completo de dados entre eles.
 
 ## Tecnologias utilizadas
 
-- Python 3.12
+- Python (3.14.6 x64 no build oficial)
 - Tkinter / ttk (interface gráfica)
 - openpyxl (leitura de planilhas Excel)
 - Pillow (renderização do preview em bitmap)

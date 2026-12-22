@@ -13,12 +13,20 @@ checkpoint de mesmo nome.
   preço. A alça de 35 mm permanece sem impressão. Layout validado
   fisicamente na Elgin L42 Pro Full (pacote V6, `ZplBuilder.build_ring()`).
 - Identificação automática de ANEL, ANEL REGULÁVEL, ANEL SOLITÁRIO e ALIANÇA
-  (com complementos) pelos campos de classificação, ignorando caixa e
-  acentos. A descrição livre não altera o modelo.
+  (com complementos e plurais ANÉIS/ALIANÇAS) pelos campos de
+  classificação, ignorando caixa e acentos. A descrição livre não altera o
+  modelo (`core/label_classification.py`).
 - Material impresso a partir das colunas CATEGORIA/SUBCATEGORIA em qualquer
   ordem: BANHADO OURO, BANHADO PRATA, AÇO INOX - PRATA, AÇO INOX - DOURADO e
-  PRATA 925. Material ausente ou conflitante bloqueia o lote de anéis e
-  informa o código.
+  PRATA 925. No Excel, material ausente ou conflitante bloqueia o lote de
+  anéis e informa o código, sem impedir o lote Padrão.
+- Anéis vindos só do Jueri (sem material na API) ficam em grupo próprio: não
+  bloqueiam os anéis do Excel e só imprimem no modelo Padrão da v1.2.0 após
+  escolha e confirmação explícitas do operador.
+- Consolidação determinística do mesmo código vindo do Excel e do Jueri
+  (`core/queue_consolidation.py`): vale o cadastro do Excel, as quantidades
+  são somadas e divergências de descrição, preço, numeração, categoria ou
+  material são apresentadas ao operador, que escolhe a origem ou cancela.
 - Seletor de rolo antes de cada impressão da fila: Padrão 30 × 15 mm (3
   colunas) ou Anel 95 × 12 mm (1 coluna), com quantidade por formato,
   impressão de uma etiqueta de anel de teste e cancelamento sem perda da
@@ -28,10 +36,14 @@ checkpoint de mesmo nome.
 - Após a impressão, a fila remove apenas as quantidades do lote confirmado;
   itens do outro rolo e inclusões feitas durante a impressão permanecem.
 
+- Smoke test do EXE espera a criação do perfil isolado (limite de 60 s), em
+  vez de uma espera fixa de 5 s; os três critérios originais são mantidos.
+
 ### Compatibility
-- ZPL das etiquetas convencionais byte a byte idêntico à v1.2.0 (69.978
+- ZPL das etiquetas convencionais byte a byte idêntico à v1.2.0 (70.109
   comandos comparados sobre 5.095 registros da planilha V8.0, API simulada e
-  casos sintéticos; zero divergências).
+  casos sintéticos; zero divergências). ZPL de anéis idêntico à V6 (1.054
+  comandos).
 - Planilha, mapeamento global de colunas, integração Jueri, configurações em
   `%LOCALAPPDATA%` e configurações da impressora inalterados.
 

@@ -93,6 +93,25 @@ class ReleaseSpecTests(unittest.TestCase):
         self.assertIn('str(load_version(PROJECT_ROOT)["APP_VERSION"])', smoke_script)
 
 
+class SmokeScriptTests(unittest.TestCase):
+    def test_original_checks_are_all_required(self):
+        from scripts.smoke_release import CHECKS
+
+        self.assertEqual(
+            CHECKS, ("started_and_alive", "isolated_app_data_created", "independent_working_directory")
+        )
+        self.assertIn("all(result[check] is True for check in CHECKS)", SMOKE_SCRIPT.read_text(encoding="utf-8"))
+
+    def test_startup_wait_is_conditional_and_bounded(self):
+        from scripts.smoke_release import STARTUP_TIMEOUT_SECONDS
+
+        self.assertGreater(STARTUP_TIMEOUT_SECONDS, 5.0)
+        self.assertLessEqual(STARTUP_TIMEOUT_SECONDS, 120.0)
+        smoke_script = SMOKE_SCRIPT.read_text(encoding="utf-8")
+        self.assertNotIn("time.sleep(wait_seconds)", smoke_script)
+        self.assertIn("wait_seconds: float = 5.0", smoke_script)
+
+
 class ReleaseInfoTests(unittest.TestCase):
     def test_release_info_contains_integrity_data_without_personal_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
