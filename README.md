@@ -1,11 +1,13 @@
 # Santa Rubi Label Studio
 
 Sistema desktop para Windows, feito para a Santa Rubi, que lê o cadastro de
-produtos (planilhas Excel) e imprime etiquetas de 30×15mm numa impressora
+produtos (planilhas Excel) e imprime etiquetas de 30×15mm (3 colunas) e de
+anéis 95×12mm (1 coluna, a partir da v1.3.0) numa impressora
 térmica ELGIN L42PRO FULL, via comando ZPL nativo (RAW), sem depender do
 driver gráfico do Windows.
 
-**Versão atual homologada em produção:** `v1.2.0`. Ver
+**Versão atual homologada em produção:** `v1.2.0`. **Versão candidata:**
+`v1.3.0` (etiquetas de anéis, aguardando revisão independente). Ver
 [CHANGELOG.md](CHANGELOG.md) para o histórico completo de versões,
 [ARCHITECTURE.md](ARCHITECTURE.md) para a documentação técnica e
 [docs/RELEASE_v1.1.2.md](docs/RELEASE_v1.1.2.md) para o processo de release.
@@ -93,14 +95,14 @@ universal permanece visível na lateral direita ao alternar entre elas.
 
 ## Build de produção
 
-A release v1.2.0 é gerada separadamente dos artefatos de desenvolvimento:
+A release v1.3.0 é gerada separadamente dos artefatos de desenvolvimento:
 
 ```
 python -m pip install -r requirements-release.txt
 python scripts/build_release.py
 ```
 
-O resultado fica em `release/v1.2.0/` e contém somente o EXE
+O resultado fica em `release/v1.3.0/` e contém somente o EXE
 destinado ao usuário e o relatório `RELEASE_INFO.txt`. Artefatos de versões
 anteriores na raiz de `release/` não são sobrescritos. O Launcher continua
 exclusivo do ambiente de desenvolvimento e não faz parte do pacote de produção.

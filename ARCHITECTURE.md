@@ -160,6 +160,11 @@ PrinterService(printer_name).print_raw(zpl)
 - Nenhuma lógica de posicionamento, truncamento ou geração de ZPL existe
   fora de `ZplBuilder` — se um dia mudar de impressora/firmware, este é o
   único módulo que precisa mudar.
+- `ZplBuilder.build_ring(label)` (v1.3.0) gera uma etiqueta de anel 95 × 12 mm
+  por comando, em uma coluna. A fila separa os itens em dois grupos (padrão e
+  anel) por `is_ring()`; o usuário escolhe no seletor de rolo qual grupo
+  imprimir, e os formatos nunca se misturam no mesmo lote. O grupo padrão
+  continua passando exatamente por `build_row()` como na v1.2.0.
 
 ## 5. Fluxo do Catálogo Integrado
 
@@ -233,6 +238,15 @@ bruta, para permitir indireção futura) e `product.numeracao`. Nenhuma
 regra de impressão (agrupamento em colunas, largura de rolo, envio para a
 impressora) vive aqui.
 
+Desde a v1.3.0, `labels_for_items(items, ring=False)` expande apenas os
+itens do rolo escolhido; `to_label_data()` delega a ele com o mesmo
+resultado. Com `ring=True`, `categoria` recebe o material de
+`ring_material()`. As funções `is_ring()` e `ring_material()` classificam o
+produto pelos campos de classificação (`display_category`,
+`categoria_visual`, `subcategoria_visual` e `ring_fields`, que guarda os
+valores brutos das colunas CATEGORIA/SUBCATEGORIA lidos pelo
+`CatalogRepository` sem alterar o mapeamento global).
+
 ## 8. LabelData
 
 `@dataclass(frozen=True)` com os campos `codigo`, `descricao`, `categoria`,
@@ -256,7 +270,9 @@ campo, truncamento de descrição (`DESCRIPTION_MAX_CHARS`/
 (`BATCH_ROW_COLUMNS = 3`, `BATCH_COLUMN_PITCH = 264`). `ZplBuilder`
 referencia esses valores por atribuição de classe (nunca redeclara um
 literal); `ui/main_window.py` e `ui/catalog_tab.py` importam
-`BATCH_ROW_COLUMNS`/`BATCH_COLUMN_PITCH` diretamente daqui.
+`BATCH_ROW_COLUMNS`/`BATCH_COLUMN_PITCH` diretamente daqui. As constantes
+`RING_*` (v1.3.0) descrevem a etiqueta de anel 95 × 12 mm e não são usadas
+pelo layout padrão.
 
 ## 10. ZplBuilder
 

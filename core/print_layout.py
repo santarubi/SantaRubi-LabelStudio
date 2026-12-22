@@ -85,3 +85,36 @@ PRICE_FONT_SIZE = 18
 # o conteúdo nas colunas restantes (ver DOCUMENTACAO_CHECKPOINT.md, cap. 2.6).
 BATCH_ROW_COLUMNS = 3
 BATCH_COLUMN_PITCH = 264
+
+# Anel BOPP 95 × 12 mm, 203 dpi (8 pontos/mm), uma coluna.
+# Duas faces de 30 mm, seguidas por 35 mm de alça sem impressão.
+# O vão de 3 mm é do sensor de mídia e não faz parte da altura da etiqueta.
+RING_WIDTH = 760
+RING_HEIGHT = 96
+RING_FACE_WIDTH = 240
+RING_LEFT = 38
+RING_INSET = 16
+# Faces elevadas 4 pontos (0,5 mm), conforme validação física na Elgin L42 Pro Full.
+RING_BARCODE_Y = 3
+RING_BARCODE_HEIGHT = 32
+RING_QUIET_ZONE = 20
+RING_CODE_Y = 42
+RING_CODE_FONT = 18
+# Uma linha sem quebra. A margem esquerda respeita a zona morta da Elgin.
+RING_DESCRIPTION_Y = 66
+RING_DESCRIPTION_FONT = 15
+RING_DESCRIPTION_MAX_CHARS = 26
+RING_DESCRIPTION_RIGHT = 4
+RING_DESCRIPTION_WIDTH = 15
+# Estimativas de avanço relativo da fonte 0, para posicionar a linha sob as barras.
+RING_GLYPH_NORMAL = 0.57
+RING_GLYPH_NARROW = 0.32
+RING_GLYPH_WIDE = 0.86
+RING_SIZE_Y = 3
+RING_SIZE_FONT = 23
+RING_CATEGORY_Y = 31
+RING_CATEGORY_FONT = 17
+RING_PRICE_Y = 56
+RING_PRICE_FONT = 26
+RING_TEXT_RATIO = 0.75
+RING_VALUE_RATIO = 0.7

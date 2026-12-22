@@ -104,6 +104,8 @@ class CatalogTabPrintFlowTests(unittest.TestCase):
         self.config: dict[str, Any] = {}
         self.tab = CatalogTab(self.root, FakeConfigManager(), self.config)
         self.tab.printer_var.set("ELGIN-TESTE")
+        # Simula a escolha explícita do rolo padrão nos testes legados de três colunas.
+        self.enterContext(patch("ui.catalog_tab._RollDialog")).return_value.result = False
 
         source = FakeDataSource(
             {

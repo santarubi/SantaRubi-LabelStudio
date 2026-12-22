@@ -4,6 +4,37 @@ Todas as versões abaixo têm o detalhamento completo em
 [DOCUMENTACAO_CHECKPOINT.md](DOCUMENTACAO_CHECKPOINT.md), no capítulo/
 checkpoint de mesmo nome.
 
+## [v1.3.0] - Candidata (aguardando revisão independente)
+
+### Added
+- Etiqueta de anéis BOPP 95 × 12 mm, alça à direita, uma coluna, 203 dpi:
+  primeira face com código de barras, código e descrição (uma linha, corte
+  rígido em 26 caracteres); segunda face com numeração (`Nº 15`), material e
+  preço. A alça de 35 mm permanece sem impressão. Layout validado
+  fisicamente na Elgin L42 Pro Full (pacote V6, `ZplBuilder.build_ring()`).
+- Identificação automática de ANEL, ANEL REGULÁVEL, ANEL SOLITÁRIO e ALIANÇA
+  (com complementos) pelos campos de classificação, ignorando caixa e
+  acentos. A descrição livre não altera o modelo.
+- Material impresso a partir das colunas CATEGORIA/SUBCATEGORIA em qualquer
+  ordem: BANHADO OURO, BANHADO PRATA, AÇO INOX - PRATA, AÇO INOX - DOURADO e
+  PRATA 925. Material ausente ou conflitante bloqueia o lote de anéis e
+  informa o código.
+- Seletor de rolo antes de cada impressão da fila: Padrão 30 × 15 mm (3
+  colunas) ou Anel 95 × 12 mm (1 coluna), com quantidade por formato,
+  impressão de uma etiqueta de anel de teste e cancelamento sem perda da
+  fila. A fila exibe o formato e o material de cada item.
+
+### Changed
+- Após a impressão, a fila remove apenas as quantidades do lote confirmado;
+  itens do outro rolo e inclusões feitas durante a impressão permanecem.
+
+### Compatibility
+- ZPL das etiquetas convencionais byte a byte idêntico à v1.2.0 (69.978
+  comandos comparados sobre 5.095 registros da planilha V8.0, API simulada e
+  casos sintéticos; zero divergências).
+- Planilha, mapeamento global de colunas, integração Jueri, configurações em
+  `%LOCALAPPDATA%` e configurações da impressora inalterados.
+
 ## [v1.2.0] - 2026-10-24
 
 ### Changed
