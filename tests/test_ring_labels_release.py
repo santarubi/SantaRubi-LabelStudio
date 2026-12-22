@@ -17,7 +17,8 @@ from core.queue_consolidation import plan_addition
 from core.zpl_builder import ZplBuilder
 from ui.catalog_tab import APP_TITLE, CatalogTab, _ConflictDialog, _RollDialog
 
-REFERENCE_131770 = (
+# ZPL da V6 homologada fisicamente (faces originais).
+V6_REFERENCE_131770 = (
     "^XA\n^CI28\n^PW760\n^LL96\n^FO63,3\n^BY2\n^BCN,32,N,N,N\n^FD>;131770^FS\n"
     "^FO38,42^FB186,1,0,C,0^A0N,18,18^FD131770^FS\n"
     "^FO38,66^A0N,15,15^FDANEL TRANÇADO CRAVEJADO^FS\n"
@@ -25,13 +26,108 @@ REFERENCE_131770 = (
     "^FO256,31^FB208,1,0,C,0^A0N,17,17^FDBANHADO PRATA^FS\n"
     "^FO256,56^FB208,1,0,C,0^A0N,26,26^FDR$ 77,90^FS\n^XZ"
 )
-REFERENCE_131390 = (
+V6_REFERENCE_131390 = (
     "^XA\n^CI28\n^PW760\n^LL96\n^FO63,3\n^BY2\n^BCN,32,N,N,N\n^FD>;131390^FS\n"
     "^FO38,42^FB186,1,0,C,0^A0N,18,18^FD131390^FS\n"
     "^FO38,66^A0N,15,14^FDANEL REG MICRO ZIRCONIA FL^FS\n"
     "^FO256,31^FB208,1,0,C,0^A0N,17,17^FDBANHADO PRATA^FS\n"
     "^FO256,56^FB208,1,0,C,0^A0N,26,26^FDR$ 99,90^FS\n^XZ"
 )
+
+# Faces invertidas (complemento da rodada 01, autorizado pela diretoria).
+REFERENCE_131770 = (
+    "^XA\n^CI28\n^PW760\n^LL96\n^FO303,3\n^BY2\n^BCN,32,N,N,N\n^FD>;131770^FS\n"
+    "^FO278,42^FB186,1,0,C,0^A0N,18,18^FD131770^FS\n"
+    "^FO278,66^A0N,15,15^FDANEL TRANÇADO CRAVEJADO^FS\n"
+    "^FO64,3^FB172,1,0,C,0^A0N,23,23^FDNº 15^FS\n"
+    "^FO64,31^FB172,1,0,C,0^A0N,17,17^FDBANHADO PRATA^FS\n"
+    "^FO64,56^FB172,1,0,C,0^A0N,26,26^FDR$ 77,90^FS\n^XZ"
+)
+REFERENCE_131390 = (
+    "^XA\n^CI28\n^PW760\n^LL96\n^FO303,3\n^BY2\n^BCN,32,N,N,N\n^FD>;131390^FS\n"
+    "^FO278,42^FB186,1,0,C,0^A0N,18,18^FD131390^FS\n"
+    "^FO278,66^A0N,15,14^FDANEL REG MICRO ZIRCONIA FL^FS\n"
+    "^FO64,31^FB172,1,0,C,0^A0N,17,17^FDBANHADO PRATA^FS\n"
+    "^FO64,56^FB172,1,0,C,0^A0N,26,26^FDR$ 99,90^FS\n^XZ"
+)
+MATERIALS = ("BANHADO OURO", "BANHADO PRATA", "AÇO INOX - PRATA", "AÇO INOX - DOURADO", "PRATA 925")
+
+
+def swap_v6_faces(v6: str) -> list[str]:
+    """Única transformação autorizada sobre a V6: a face do código vai +240 e
+    a face de informações passa para a área útil 64..236 (^FB172)."""
+    lines = []
+    for line in v6.split("\n"):
+        match = re.match(r"\^FO(\d+),(\d+)(.*)", line)
+        if match:
+            x, y, rest = int(match[1]), match[2], match[3]
+            if x < 240:
+                x += 240
+            else:
+                x, rest = 64, rest.replace("^FB208,", "^FB172,")
+            line = f"^FO{x},{y}{rest}"
+        lines.append(line)
+    return lines
+
+
+def material_font_width(material: str) -> int:
+    return min(17, int(172 / (len(material) * 0.75)))
+
+
+class SwappedFacesTests(unittest.TestCase):
+    def assert_authorized_change(self, v6: str, current: str, material: str) -> None:
+        expected, actual = swap_v6_faces(v6), current.split("\n")
+        self.assertEqual(len(expected), len(actual))
+        for want, got in zip(expected, actual):
+            if want.startswith("^FO64,31^"):
+                want = re.sub(r"\^A0N,17,\d+", f"^A0N,17,{material_font_width(material)}", want)
+            self.assertEqual(got, want)
+
+    def test_only_horizontal_positions_changed_against_v6(self):
+        self.assert_authorized_change(V6_REFERENCE_131770, REFERENCE_131770, "BANHADO PRATA")
+        self.assert_authorized_change(V6_REFERENCE_131390, REFERENCE_131390, "BANHADO PRATA")
+
+    def test_every_material_size_and_description_against_v6_rules(self):
+        names = ("ANEL", "ANEL TRANÇADO CRAVEJADO", "ANEL REG MICRO ZIRCONIA FLOR NAVETE", "W" * 40, "Ç" * 30)
+        for material in MATERIALS:
+            for number in ("", "15", "Aro 18", "REGULÁVEL"):
+                for name in names:
+                    with self.subTest(material=material, number=number, name=name):
+                        row = ZplBuilder().build_ring(LabelData("131770", name, material, number, 129.9))
+                        info = [line for line in row.split("\n") if line.startswith("^FO64,")]
+                        code_face = [line for line in row.split("\n")[4:] if line.startswith("^FO") and not line.startswith("^FO64,")]
+                        self.assertEqual([int(re.match(r"\^FO\d+,(\d+)", l)[1]) for l in info],
+                                         ([3] if number else []) + [31, 56])
+                        self.assertIn(f"^A0N,17,{material_font_width(material)}^FD{material}^FS", row)
+                        for line in code_face:
+                            self.assertGreaterEqual(int(re.match(r"\^FO(\d+)", line)[1]), 278)
+                        found = re.search(r"\^FO(\d+),66\^A0N,15,(\d+)\^FD(.*?)\^FS", row)
+                        self.assertEqual(found[3], name[:26].rstrip())
+                        units = sum(0.32 if c in " Iil!.,:;|'" else 0.86 if c in "MWmw@%&" else 0.57 for c in found[3])
+                        self.assertLessEqual(int(found[1]) + units * int(found[2]), 476)
+                        self.assertGreaterEqual(int(found[1]), 278)
+
+    def test_material_width_adapts_for_long_finishes(self):
+        self.assertEqual({m: material_font_width(m) for m in MATERIALS}, {
+            "BANHADO OURO": 17, "BANHADO PRATA": 17, "AÇO INOX - PRATA": 14,
+            "AÇO INOX - DOURADO": 12, "PRATA 925": 17})
+
+    def test_handle_and_glue_margin_stay_blank(self):
+        row = ZplBuilder().build_ring(LabelData("131770", "W" * 40, "AÇO INOX - DOURADO", "30", 999.9))
+        for x in map(int, re.findall(r"\^FO(\d+),", row)):
+            self.assertTrue(64 <= x < 240 or 278 <= x < 480, x)
+        barcode_x = int(re.search(r"\^FO(\d+),3\n\^BY2", row)[1])
+        self.assertGreaterEqual(barcode_x - 240, 20)
+        self.assertLessEqual(barcode_x + 136 + 20, 480)
+        self.assertIn("^BCN,32,N,N,N", row)
+        self.assertNotIn("^BCR", row)
+        self.assertNotIn("^A0R", row)
+
+    def test_price_that_no_longer_fits_blocks_instead_of_truncating(self):
+        with self.assertRaisesRegex(ValueError, "não cabe"):
+            ZplBuilder().build_ring(LabelData("131770", "ANEL", "BANHADO PRATA", "15", 1234.5))
+        self.assertIn("^FDR$ 999,90^FS",
+                      ZplBuilder().build_ring(LabelData("131770", "ANEL", "BANHADO PRATA", "15", 999.9)))
 
 
 class FakeCategories:

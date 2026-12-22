@@ -110,7 +110,9 @@ Registrar apenas mudanças relevantes para o projeto.
 
 - Etiqueta de anéis BOPP 95 × 12 mm, alça à direita, uma coluna
   (`ZplBuilder.build_ring()`, constantes `RING_*` em `core/print_layout.py`),
-  incorporada do pacote V6 validado fisicamente.
+  incorporada do pacote V6 validado fisicamente, com as faces invertidas por
+  autorização da diretoria: numeração, material e preço na primeira face;
+  código de barras, código e descrição na segunda, antes da alça.
 - Seletor de rolo na fila universal: um formato físico por lote, impressão de
   uma etiqueta de anel de teste e remoção apenas das quantidades confirmadas.
 - Classificação de anéis e material em `core/label_classification.py`

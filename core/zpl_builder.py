@@ -251,19 +251,22 @@ class ZplBuilder:
         return "\n".join(lines)
 
     def build_ring(self, label: LabelData) -> str:
-        """Gera uma etiqueta por avanço. Nenhum campo atravessa a dobra ou a alça."""
+        """Gera uma etiqueta por avanço. Nenhum campo atravessa a dobra ou a alça.
+        Primeira face: numeração, material e preço. Segunda face: código de
+        barras, código e descrição. A alça fica sem impressão."""
         layout = print_layout
         code = str(label.codigo or "").strip()
         left_width = layout.RING_FACE_WIDTH - layout.RING_LEFT - layout.RING_INSET
-        right_x = layout.RING_FACE_WIDTH + layout.RING_INSET
-        right_width = layout.RING_FACE_WIDTH - 2 * layout.RING_INSET
+        code_face = layout.RING_CODE_FACE_X
+        info_x = layout.RING_INFO_X
+        info_width = layout.RING_INFO_WIDTH
 
         if not (code.isascii() and code.isdigit() and len(code) % 2 == 0):
             raise ValueError(f"Anel {code or 'sem código'} — o código deve ter 2, 4 ou 6 dígitos.")
         barcode_width = self._barcode_width_dots(len(code))
         if barcode_width + 2 * layout.RING_QUIET_ZONE > left_width:
             raise ValueError(f"O código {code} é longo demais para a face da etiqueta de anel.")
-        barcode_x = layout.RING_LEFT + (left_width - barcode_width) // 2
+        barcode_x = code_face + layout.RING_LEFT + (left_width - barcode_width) // 2
 
         def clean(value: str) -> str:
             return " ".join(self._escape(value).replace("\\", " ").split())
@@ -290,7 +293,7 @@ class ZplBuilder:
                 for c in name
             )
             font_width = min(layout.RING_DESCRIPTION_WIDTH, int(available / units))
-            name_x = layout.RING_LEFT + max(0, (left_width - math.ceil(units * font_width)) // 2)
+            name_x = code_face + layout.RING_LEFT + max(0, (left_width - math.ceil(units * font_width)) // 2)
             name_field = (
                 f"^FO{name_x},{layout.RING_DESCRIPTION_Y}"
                 f"^A{REGULAR_FONT}N,{layout.RING_DESCRIPTION_FONT},{font_width}^FD{name}^FS"
@@ -305,7 +308,7 @@ class ZplBuilder:
         material = clean(self._format_value(label.categoria))
         if not material:
             raise ValueError(f"Anel {code} — falta o material.")
-        material_width = min(layout.RING_CATEGORY_FONT, int(right_width / (len(material) * layout.RING_TEXT_RATIO)))
+        material_width = min(layout.RING_CATEGORY_FONT, int(info_width / (len(material) * layout.RING_TEXT_RATIO)))
         price = ""
         if label.preco is not None:
             if not math.isfinite(label.preco):
@@ -317,12 +320,12 @@ class ZplBuilder:
             f"^BY{self.BARCODE_MODULE_WIDTH}",
             f"^BCN,{layout.RING_BARCODE_HEIGHT},N,N,N",
             f"^FD>;{code}^FS",
-            field(layout.RING_LEFT, layout.RING_CODE_Y, left_width, layout.RING_CODE_FONT, code),
+            field(code_face + layout.RING_LEFT, layout.RING_CODE_Y, left_width, layout.RING_CODE_FONT, code),
             name_field,
-            field(right_x, layout.RING_SIZE_Y, right_width, layout.RING_SIZE_FONT, number),
-            field(right_x, layout.RING_CATEGORY_Y, right_width, layout.RING_CATEGORY_FONT,
+            field(info_x, layout.RING_SIZE_Y, info_width, layout.RING_SIZE_FONT, number),
+            field(info_x, layout.RING_CATEGORY_Y, info_width, layout.RING_CATEGORY_FONT,
                   material, material_width),
-            field(right_x, layout.RING_PRICE_Y, right_width, layout.RING_PRICE_FONT, price),
+            field(info_x, layout.RING_PRICE_Y, info_width, layout.RING_PRICE_FONT, price),
             "^XZ",
         ]
         return "\n".join(filter(None, lines))

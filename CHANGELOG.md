@@ -7,11 +7,18 @@ checkpoint de mesmo nome.
 ## [v1.3.0] - Candidata (aguardando revisão independente)
 
 ### Added
-- Etiqueta de anéis BOPP 95 × 12 mm, alça à direita, uma coluna, 203 dpi:
-  primeira face com código de barras, código e descrição (uma linha, corte
-  rígido em 26 caracteres); segunda face com numeração (`Nº 15`), material e
-  preço. A alça de 35 mm permanece sem impressão. Layout validado
-  fisicamente na Elgin L42 Pro Full (pacote V6, `ZplBuilder.build_ring()`).
+- Etiqueta de anéis BOPP 95 × 12 mm, alça à direita, uma coluna, 203 dpi
+  (`ZplBuilder.build_ring()`, base no pacote V6 validado fisicamente na Elgin
+  L42 Pro Full). Faces invertidas em relação à V6, por autorização da
+  diretoria, porque a ponta adesiva da alça cobria o código de barras:
+  - primeira face: numeração (`Nº 15`), material e preço, centralizados na
+    área útil de 64 a 236 pontos, com margem de colagem à esquerda;
+  - segunda face, antes da alça: código de barras, código e descrição (uma
+    linha, corte rígido em 26 caracteres), com as posições da V6 deslocadas
+    240 pontos;
+  - a alça de 35 mm permanece sem impressão. Posições verticais, fontes,
+    barras e conteúdo são os da V6. A largura da fonte do material se
+    adapta à nova área (AÇO INOX - DOURADO 12, AÇO INOX - PRATA 14).
 - Identificação automática de ANEL, ANEL REGULÁVEL, ANEL SOLITÁRIO e ALIANÇA
   (com complementos e plurais ANÉIS/ALIANÇAS) pelos campos de
   classificação, ignorando caixa e acentos. A descrição livre não altera o

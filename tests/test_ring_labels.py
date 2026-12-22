@@ -75,7 +75,8 @@ class RingTests(unittest.TestCase):
             x, y, width, height = map(int, field)
             self.assertLessEqual(x + width, 240 if x < 240 else 480)
             self.assertLessEqual(y + height, 96)
-        self.assertIn("^FO63,3\n^BY2\n^BCN,32,N,N,N", zpl)
+        # Faces invertidas: o código de barras passa para a segunda face (+240).
+        self.assertIn("^FO303,3\n^BY2\n^BCN,32,N,N,N", zpl)
 
     def test_control_characters_long_description_and_optional_fields(self):
         zpl = ZplBuilder().build_ring(LabelData("123456", "^XZ~\\&\n" + "W"*120, "PRATA 925", "", None))
@@ -109,8 +110,9 @@ class RingTests(unittest.TestCase):
         s = ZplBuilder().build_ring(LabelData("131770", "ANEL TRANÇADO CRAVEJADO", "BANHADO PRATA", "15", 77.9))
         fields = [(int(x), int(y), data) for x, y, data in re.findall(
             r"\^FO(\d+),(\d+)[^\n]*?\^FD([^\^]*)\^FS", s)]
-        self.assertEqual([v for x,y,v in fields if x < 240], ["131770", "ANEL TRANÇADO CRAVEJADO"])
-        self.assertEqual([v for x,y,v in fields if 240 <= x < 480], ["Nº 15", "BANHADO PRATA", "R$ 77,90"])
+        # Faces invertidas: numeração, material e preço na primeira face.
+        self.assertEqual([v for x,y,v in fields if x < 240], ["Nº 15", "BANHADO PRATA", "R$ 77,90"])
+        self.assertEqual([v for x,y,v in fields if 240 <= x < 480], ["131770", "ANEL TRANÇADO CRAVEJADO"])
         self.assertNotIn("Aro", s)
 
     def test_single_line_hard_cut_even_mid_word(self):
@@ -125,19 +127,21 @@ class RingTests(unittest.TestCase):
 
     def test_front_spacing_and_back_raised_four_dots(self):
         row = ZplBuilder().build_ring(LabelData("131770", "ANEL TRANÇADO CRAVEJADO", "BANHADO PRATA", "15", 77.9))
-        self.assertIn("^FO63,3\n^BY2\n^BCN,32,N,N,N\n^FD>;131770^FS", row)
-        self.assertRegex(row, r"\^FO38,66\^A0N,15,15\^FDANEL TRANÇADO CRAVEJADO\^FS")
-        self.assertIn("^FO38,42^FB186,1,0,C,0^A0N,18,18^FD131770^FS", row)
+        # Faces invertidas: mesmas posições verticais; X +240 na face do código e
+        # área útil 64..236 na primeira face (margem de colagem à esquerda).
+        self.assertIn("^FO303,3\n^BY2\n^BCN,32,N,N,N\n^FD>;131770^FS", row)
+        self.assertRegex(row, r"\^FO278,66\^A0N,15,15\^FDANEL TRANÇADO CRAVEJADO\^FS")
+        self.assertIn("^FO278,42^FB186,1,0,C,0^A0N,18,18^FD131770^FS", row)
         self.assertTrue(row.endswith(
-            "^FO256,3^FB208,1,0,C,0^A0N,23,23^FDNº 15^FS\n"
-            "^FO256,31^FB208,1,0,C,0^A0N,17,17^FDBANHADO PRATA^FS\n"
-            "^FO256,56^FB208,1,0,C,0^A0N,26,26^FDR$ 77,90^FS\n^XZ"))
+            "^FO64,3^FB172,1,0,C,0^A0N,23,23^FDNº 15^FS\n"
+            "^FO64,31^FB172,1,0,C,0^A0N,17,17^FDBANHADO PRATA^FS\n"
+            "^FO64,56^FB172,1,0,C,0^A0N,26,26^FDR$ 77,90^FS\n^XZ"))
 
     def test_front_lines_stay_separate_and_within_fold(self):
         for name in ("ANEL", "ANEL TRANÇADO CRAVEJADO", "ANEL REG MICRO ZIRCONIA FLOR NAVETE", "W" * 35):
             with self.subTest(name=name):
                 row = ZplBuilder().build_ring(LabelData("131770", name, "BANHADO PRATA", "15", 77.9))
-                front = row.split("^FO256,", 1)[0]
+                front = row.split("^FO64,", 1)[0]  # faces invertidas: face do código vem antes no ZPL
                 self.assertEqual(re.findall(r"\^FD(.*?)\^FS", front), [">;131770", "131770", name[:26]])
                 positions = [int(y) for y in re.findall(r"\^FO\d+,(\d+)", front)]
                 bar, code, desc = positions
@@ -145,10 +149,10 @@ class RingTests(unittest.TestCase):
                 self.assertGreaterEqual(desc - (code + 18), 6)
                 self.assertLessEqual(desc + 15, 81)
                 x, width = map(int, re.search(r"\^FO(\d+),66\^A0N,15,(\d+)", front).groups())
-                self.assertGreaterEqual(x, 38)
+                self.assertGreaterEqual(x, 38 + 240)
                 self.assertGreater(width, 0)
                 if name.startswith("W"):
-                    self.assertLessEqual(x + 26 * width * 0.86, 236)
+                    self.assertLessEqual(x + 26 * width * 0.86, 236 + 240)
 
     def test_excel_newlines_and_decomposed_accents(self):
         row = ZplBuilder().build_ring(LabelData("131770", "ANEL\r\n TRANC\u0327ADO\tCRAVEJADO", "PRATA 925", "15", 77.9))

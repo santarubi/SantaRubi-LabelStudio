@@ -161,7 +161,10 @@ PrinterService(printer_name).print_raw(zpl)
   fora de `ZplBuilder` — se um dia mudar de impressora/firmware, este é o
   único módulo que precisa mudar.
 - `ZplBuilder.build_ring(label)` (v1.3.0) gera uma etiqueta de anel 95 × 12 mm
-  por comando, em uma coluna. A fila separa os itens em dois grupos (padrão e
+  por comando, em uma coluna. Primeira face (0–240): numeração, material e
+  preço em `RING_INFO_X`/`RING_INFO_WIDTH` (64/172, margem de colagem).
+  Segunda face (240–480, `RING_CODE_FACE_X`): código de barras, código e
+  descrição. Alça (480–760) sem impressão. A fila separa os itens em dois grupos (padrão e
   anel) por `is_ring()`; o usuário escolhe no seletor de rolo qual grupo
   imprimir, e os formatos nunca se misturam no mesmo lote. O grupo padrão
   continua passando exatamente por `build_row()` como na v1.2.0.

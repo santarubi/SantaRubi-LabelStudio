@@ -118,3 +118,10 @@ RING_PRICE_Y = 56
 RING_PRICE_FONT = 26
 RING_TEXT_RATIO = 0.75
 RING_VALUE_RATIO = 0.7
+# Faces invertidas: ao envolver o anel, a ponta adesiva da alça volta sobre a
+# primeira face. Ela recebe numeração, material e preço, com margem de colagem
+# à esquerda; código de barras, código e descrição vão para a segunda face,
+# deslocados uma face inteira, imediatamente antes da alça.
+RING_INFO_X = 64
+RING_INFO_WIDTH = 172
+RING_CODE_FACE_X = RING_FACE_WIDTH
