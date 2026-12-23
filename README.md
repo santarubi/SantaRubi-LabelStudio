@@ -67,7 +67,9 @@ feita em um lugar vale para as duas.
 - Anéis vindos só do Jueri (ANEL ou ALIANÇA na categoria ou na
   subcategoria) ficam em um grupo próprio, que só imprime no modelo Padrão
   após confirmação explícita. A etiqueta de anel desses produtos é gerada
-  incluindo-os pela planilha Excel, que traz o material homologado.
+  incluindo-os pela planilha Excel, que traz o material homologado. O
+  mesmo vale quando o código está nas duas origens e a planilha não informa
+  o tipo do produto.
 - Log de cada trabalho de impressão (`data/print_log.txt`): horário,
   produtos, etiquetas, tempo total e resultado.
 

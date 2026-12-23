@@ -30,6 +30,7 @@ from __future__ import annotations
 import queue
 import threading
 import tkinter as tk
+from dataclasses import dataclass, field
 from tkinter import ttk
 from typing import Any, Callable
 
@@ -69,6 +70,46 @@ _SORT_KEY_FUNCS = {
     "cadastro": lambda product: product.data_criacao,
     "estoque": lambda product: product.quantidade,
 }
+
+
+class ClassificationUnavailable(LookupError):
+    """O produto tem IDs de classificação sem nome resolvido na pesquisa vigente."""
+
+
+@dataclass(frozen=True)
+class SearchClassification:
+    """Nomes de categoria e subcategoria resolvidos na conclusão da pesquisa.
+
+    Acompanham os resultados enquanto eles forem válidos: a inclusão na fila
+    usa estes nomes e nunca consulta a API de novo.
+    """
+
+    categories: dict[int, str] = field(default_factory=dict)
+    subcategories: dict[int, str] = field(default_factory=dict)
+
+    @classmethod
+    def resolve(cls, products: list[Product], categories_api: Any) -> "SearchClassification":
+        def names(ids: set[int], method: str) -> dict[int, str]:
+            resolver = getattr(categories_api, method, None)
+            return {item: (resolver(item) if callable(resolver) else None) or "" for item in ids}
+
+        category_ids = {p.fk_categoria_id for p in products if p.fk_categoria_id is not None}
+        subcategory_ids = {p.fk_subcategoria_id for p in products if p.fk_subcategoria_id is not None}
+        return cls(names(category_ids, "nome_categoria"), names(subcategory_ids, "nome_subcategoria"))
+
+    def names_for(self, product: Product) -> tuple[str, str]:
+        """(categoria, subcategoria) do produto; sem o nome resolvido, recusa."""
+        return self._name(self.categories, product.fk_categoria_id, product), self._name(
+            self.subcategories, product.fk_subcategoria_id, product
+        )
+
+    @staticmethod
+    def _name(names: dict[int, str], item: int | None, product: Product) -> str:
+        if item is None:
+            return ""
+        if item not in names:
+            raise ClassificationUnavailable(product.codigo_barras or str(product.id))
+        return names[item]
 
 
 def filter_products(
@@ -117,6 +158,7 @@ class JueriSearchPanel(ttk.Frame):
         self.async_search = async_search
         self.results: list[Product] = []
         self._source_results: list[Product] = []
+        self.classification = SearchClassification()
         self._debounce_job: str | None = None
         self._poll_job: str | None = None
         self._search_generation = 0
@@ -520,9 +562,15 @@ class JueriSearchPanel(ttk.Frame):
         if generation != self._search_generation or not self.winfo_exists():
             return
         self._search_in_progress = False
+        if error is None:
+            try:
+                classification = SearchClassification.resolve(products, self.categories_api)
+            except JueriError as exc:
+                error = exc
         if error is not None:
             self._source_results = []
             self.results = []
+            self.classification = SearchClassification()
             self.status_var.set(f"Erro ao pesquisar produtos: {error.describe()}")
             if self.on_status_changed is not None:
                 self.on_status_changed("Erro")
@@ -536,6 +584,7 @@ class JueriSearchPanel(ttk.Frame):
         if self.category_var.get() not in category_values:
             self.category_var.set(CATEGORY_ALL)
         self._source_results = list(products)
+        self.classification = classification
         self._apply_filters_and_sort()
         if self.on_status_changed is not None:
             self.on_status_changed("Conectado")
@@ -660,6 +709,18 @@ class JueriSearchPanel(ttk.Frame):
         if not (0 <= index < len(self.results)):
             return
         self._add_products([self.results[index]])
+
+    def discard_results(self, message: str) -> None:
+        """Descarta os resultados e qualquer pesquisa em andamento do contexto
+        anterior da API; uma resposta atrasada não restaura nada."""
+        self._search_generation += 1
+        self._cancel_pending_jobs()
+        self._search_in_progress = False
+        self._source_results = []
+        self.results = []
+        self.classification = SearchClassification()
+        self._render_results()
+        self.status_var.set(message)
 
     def _on_cancel(self) -> None:
         self._search_generation += 1

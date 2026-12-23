@@ -30,13 +30,18 @@ from core.table_state import apply_column_widths, apply_sorter_state, get_column
 from ui.catalog_tab import CatalogTab
 from ui.branding import APP_NAME, APP_VERSION, AboutDialog, apply_window_icon
 from ui.design_system import BACKGROUND, DESTRUCTIVE, MUTED_TEXT, PRIMARY, SURFACE, configure_styles
-from ui.product_search_dialog import JueriSearchPanel
+from ui.product_search_dialog import ClassificationUnavailable, JueriSearchPanel, SearchClassification
 from ui.settings_dialog import SettingsDialog
 
 APP_TITLE = APP_NAME
 WINDOW_SIZE = "1000x700"
 
 JUERI_RESULTS_MAX_HISTORY = 6
+JUERI_CREDENTIALS_CHANGED = "Credenciais da API Jueri alteradas. Refaça a pesquisa."
+JUERI_CLASSIFICATION_UNAVAILABLE = (
+    "A classificação destes produtos não está mais disponível. Refaça a pesquisa antes de incluí-los.\n"
+    "A fila não foi alterada."
+)
 
 class MainWindow:
     def __init__(self, root: tk.Tk):
@@ -253,7 +258,9 @@ class MainWindow:
 
         credentials = JueriCredentials.from_config(self.config)
         client = JueriClient(JUERI_BASE_URL, credentials)
+        self._jueri_credentials = credentials
         self._jueri_categories_api = CategoriesAPI(client)
+        self._jueri_result_classification = SearchClassification()
         filters = dict(self.config.get("jueri_search_filters", {}))
         self.jueri_search_panel = JueriSearchPanel(
             container,
@@ -304,11 +311,22 @@ class MainWindow:
             self._set_jueri_status("Desconectado")
         else:
             self._set_jueri_status("Conectado")
-        if self.jueri_search_panel is not None:
-            client = JueriClient(JUERI_BASE_URL, credentials)
-            self._jueri_categories_api = CategoriesAPI(client)
-            self.jueri_search_panel.products_api = ProductsAPI(client)
-            self.jueri_search_panel.categories_api = self._jueri_categories_api
+        if self.jueri_search_panel is not None and credentials != self._jueri_credentials:
+            self._use_jueri_credentials(credentials)
+
+    def _use_jueri_credentials(self, credentials: JueriCredentials) -> None:
+        """Só credenciais realmente novas criam outro contexto da API: os
+        resultados do contexto anterior e a pesquisa em andamento são
+        descartados. A fila de impressão não muda."""
+        client = JueriClient(JUERI_BASE_URL, credentials)
+        self._jueri_credentials = credentials
+        self._jueri_categories_api = CategoriesAPI(client)
+        self.jueri_search_panel.products_api = ProductsAPI(client)
+        self.jueri_search_panel.categories_api = self._jueri_categories_api
+        self.jueri_search_panel.discard_results(JUERI_CREDENTIALS_CHANGED)
+        self.jueri_last_search_results = []
+        self._jueri_result_classification = SearchClassification()
+        self._load_jueri_results_table()
 
     def _refresh_jueri_queue_summary(self) -> None:
         """Melhoria 3 — resumo da fila (nunca a fila completa). Chamado
@@ -341,6 +359,7 @@ class MainWindow:
 
     def _on_jueri_search_completed(self, panel: JueriSearchPanel) -> None:
         self.jueri_last_search_results = list(panel.results)
+        self._jueri_result_classification = panel.classification
         self._record_jueri_search_history(panel)
         self._update_jueri_sync_status()
 
@@ -364,11 +383,13 @@ class MainWindow:
         return message
 
     def _add_jueri_products_to_queue(self, products: list[Product]) -> str:
-        results = [
-            self.catalog_tab.add_product_to_queue(self._map_jueri_product_for_print(product))
-            for product in products
-        ]
-        return describe_inclusions(results)
+        """Mapeia todos antes de incluir o primeiro: ou a seleção inteira tem
+        classificação conhecida, ou a fila não muda."""
+        try:
+            mapped = [self._map_jueri_product_for_print(product) for product in products]
+        except ClassificationUnavailable:
+            return JUERI_CLASSIFICATION_UNAVAILABLE
+        return describe_inclusions(self.catalog_tab.add_product_to_queue(product) for product in mapped)
 
     def _map_jueri_product_for_print(self, product: Product) -> CatalogProduct:
         """Mapeia a classificação usada na etiqueta sem alterar Product.
@@ -379,25 +400,14 @@ class MainWindow:
         Os nomes originais de categoria e subcategoria ficam em
         `categoria_visual`/`subcategoria_visual`, só para classificar o
         modelo da etiqueta e conferir conflitos com a planilha.
-        """
-        catalog_product = product.to_catalog_product()
-        subcategoria = None
-        if self._jueri_categories_api is not None:
-            subcategoria = self._jueri_categories_api.nome_subcategoria(product.fk_subcategoria_id)
-        attributes = {
-            **catalog_product.attributes,
-            "categoria_visual": self._cached_jueri_category(product) or "",
-            "subcategoria_visual": subcategoria or "",
-        }
-        return replace(catalog_product, categoria=subcategoria or "", attributes=attributes)
 
-    def _cached_jueri_category(self, product: Product) -> str | None:
-        """Nome da categoria apenas se o cache de categorias já estiver
-        carregado: a inclusão na fila nunca dispara requisição nova."""
-        api = self._jueri_categories_api
-        if api is None or getattr(api, "_categoria_por_id", {}) is None:
-            return None
-        return api.nome_categoria(product.fk_categoria_id)
+        Os nomes vêm da pesquisa que trouxe o produto, nunca de uma nova
+        consulta à API. Sem eles, ClassificationUnavailable.
+        """
+        categoria, subcategoria = self._jueri_result_classification.names_for(product)
+        catalog_product = product.to_catalog_product()
+        attributes = {**catalog_product.attributes, "categoria_visual": categoria, "subcategoria_visual": subcategoria}
+        return replace(catalog_product, categoria=subcategoria, attributes=attributes)
 
     def _record_jueri_search_history(self, dialog: JueriSearchPanel) -> None:
         entry = {

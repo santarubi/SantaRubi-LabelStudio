@@ -4,6 +4,8 @@ A fila tem uma linha por código. Quando o mesmo código chega pelas duas
 origens, o cadastro da planilha Excel prevalece, qualquer que seja a ordem
 de inclusão, e as quantidades são somadas. Divergências nos dados impressos
 nunca são resolvidas em silêncio: viram conflitos para o operador decidir.
+Se o cadastro que prevalece não informa o tipo e a outra origem identifica
+um anel, a linha fica pendente de confirmação (ver keep_ring_identification).
 Inclusões da mesma origem mantêm o comportamento da v1.2.0.
 """
 
@@ -20,6 +22,7 @@ from core.label_classification import (
     ORIGIN_JUERI,
     classification_text,
     has_type,
+    keep_ring_identification,
     materials,
     origin,
     ring_types,
@@ -119,6 +122,8 @@ def apply_addition(queue: PrintQueue, plan: QueueAddition, chosen: CatalogProduc
     if not plan.crosses_origins:
         return queue.add_or_increment(plan.product, quantity=plan.quantity)
     product = chosen or plan.excel
+    other = plan.jueri if origin(product) == ORIGIN_EXCEL else plan.excel
+    product = keep_ring_identification(product, other)
     merged = PrintItem(product=product, quantity=plan.existing.quantity + normalize_quantity(plan.quantity))
     queue.replace([merged if item.product.codigo == product.codigo else item for item in queue.to_list()])
     return merged

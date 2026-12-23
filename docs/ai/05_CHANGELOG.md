@@ -127,10 +127,12 @@ Registrar apenas mudanças relevantes para o projeto.
   divergências). Integração Jueri, planilha e configurações inalteradas.
 - Produtos Jueri, pelo caminho real da interface, recebem em `categoria` o
   nome da subcategoria (valor impresso pela v1.2.0); os nomes de categoria e
-  subcategoria ficam em `categoria_visual`/`subcategoria_visual`, a partir do
-  cache já carregado. Um anel vindo só do Jueri, reconhecido em qualquer dos
+  subcategoria ficam em `categoria_visual`/`subcategoria_visual`, resolvidos
+  na conclusão da pesquisa (sem requisição na inclusão, mesmo após trocar de
+  aba ou abrir Configurações). Um anel vindo só do Jueri, reconhecido em qualquer dos
   dois campos, fica em grupo próprio e pode ser impresso no modelo
-  convencional da v1.2.0 mediante confirmação explícita do operador.
+  convencional da v1.2.0 mediante confirmação explícita do operador. O mesmo
+  vale para a linha consolidada cuja planilha não informa o tipo.
 
 ---
 

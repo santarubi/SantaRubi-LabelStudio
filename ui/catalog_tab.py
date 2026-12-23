@@ -41,7 +41,7 @@ from core.print_item import PrintItem, normalize_quantity
 from core.print_layout import BATCH_COLUMN_PITCH, BATCH_ROW_COLUMNS
 from core.print_log import log_print_job
 from core.print_queue import PrintQueue
-from core.label_classification import LabelKind, label_kind, ring_material
+from core.label_classification import LabelKind, is_pending_ring, label_kind, ring_material
 from core.print_queue_adapter import PrintQueueAdapter
 from core.printer import PrinterService
 from core.queue_consolidation import (
@@ -986,7 +986,9 @@ class CatalogTab:
             if self._queue_is_global_lateral:
                 roll = "Padrão 30 × 15 mm"
                 kind = label_kind(item.product)
-                if kind is LabelKind.RING_WITHOUT_MATERIAL:
+                if kind is LabelKind.RING_WITHOUT_MATERIAL and is_pending_ring(item.product):
+                    roll = "Anel no Jueri, sem tipo na planilha · Padrão só com confirmação"
+                elif kind is LabelKind.RING_WITHOUT_MATERIAL:
                     roll = "Anel do Jueri · Padrão só com confirmação"
                 elif kind is LabelKind.RING:
                     try:
@@ -1149,15 +1151,31 @@ class CatalogTab:
         thread.start()
 
     def _confirm_pending_as_standard(self, items: list[PrintItem]) -> bool:
-        codes = ", ".join(item.product.codigo for item in items)
         return messagebox.askyesno(
             APP_TITLE,
-            f"Anéis do Jueri: {codes}.\n\n"
-            "A etiqueta especial de anel usa somente o material cadastrado na planilha Excel. "
-            "Para gerá-la, inclua o produto pela planilha Excel.\n\n"
-            "Imprimir estes itens no modelo convencional (Padrão · 30 × 15 mm · 3 colunas)?",
+            "\n\n".join(self._pending_ring_notices(items))
+            + "\n\nImprimir estes itens no modelo convencional (Padrão · 30 × 15 mm · 3 colunas)?",
             icon="warning",
         )
+
+    @staticmethod
+    def _pending_ring_notices(items: list[PrintItem]) -> list[str]:
+        incomplete = [item.product.codigo for item in items if is_pending_ring(item.product)]
+        from_jueri = [item.product.codigo for item in items if not is_pending_ring(item.product)]
+        notices = []
+        if from_jueri:
+            notices.append(
+                f"Anéis do Jueri: {', '.join(from_jueri)}.\n\n"
+                "A etiqueta especial de anel usa somente o material cadastrado na planilha Excel. "
+                "Para gerá-la, inclua o produto pela planilha Excel."
+            )
+        if incomplete:
+            notices.append(
+                f"Anéis no Jueri sem tipo na planilha Excel: {', '.join(incomplete)}.\n\n"
+                "O Jueri classifica estes produtos como anel, mas a planilha Excel não informa o tipo. "
+                "A etiqueta especial de anel só é gerada com tipo e material cadastrados na planilha Excel."
+            )
+        return notices
 
     def _run_queue_print_job(
         self, labels: list[LabelData], printer_name: str, quantities: dict[str, int], ring: bool

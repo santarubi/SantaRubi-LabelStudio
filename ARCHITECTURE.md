@@ -266,12 +266,26 @@ classificam.
   após confirmação explícita. A etiqueta especial de anel nunca é
   habilitada automaticamente para o Jueri. Anéis do Excel sem material
   continuam no lote de anéis, que é bloqueado sem afetar o lote Padrão.
+  Também cai neste grupo a linha consolidada cujo cadastro escolhido não
+  informa o tipo, enquanto a outra origem identifica um anel
+  (`keep_ring_identification()`/`is_pending_ring()`): a identificação não
+  se perde, e a etiqueta especial não é habilitada por um cadastro
+  incompleto.
 - Produtos do Jueri: `MainWindow._map_jueri_product_for_print()` mantém
   `categoria` com o nome da subcategoria (valor impresso pela v1.2.0) e
   guarda os nomes originais de categoria e subcategoria em
-  `categoria_visual`/`subcategoria_visual`. O nome da categoria vem só do
-  cache já carregado da `CategoriesAPI`: a inclusão na fila não faz
-  requisição nova. Sem cache, o campo fica vazio, sem inferência.
+  `categoria_visual`/`subcategoria_visual`. Os nomes vêm da
+  `SearchClassification` resolvida pelo `JueriSearchPanel` na conclusão da
+  pesquisa (mesmo carregamento único da `CategoriesAPI`) e acompanham os
+  resultados enquanto forem válidos: a inclusão na fila nunca consulta a
+  API. Um produto com ID de classificação sem nome resolvido é recusado
+  (`ClassificationUnavailable`) e a seleção inteira não entra na fila, com
+  aviso para refazer a pesquisa.
+- Contexto da API: a troca de aba e o fechamento de Configurações só criam
+  outro `JueriClient`/`CategoriesAPI` se as credenciais mudarem de fato.
+  Nesse caso, os resultados do contexto anterior e a pesquisa em andamento
+  são descartados (`JueriSearchPanel.discard_results()`), sem alterar a
+  fila de impressão.
 
 ### 7.2 Consolidação entre origens (v1.3.0)
 
@@ -284,7 +298,9 @@ anel) e material. Diferenças só de acento, caixa ou plural são
 equivalentes; material ausente no Jueri não é divergência. O conflito
 mostra a classificação completa de cada origem. `apply_addition()`
 usa o cadastro do Excel, ou o escolhido pelo operador, e soma as
-quantidades. Usa somente a API pública da `PrintQueue`, que fica inalterada.
+quantidades. Se o cadastro que prevalece não informa o tipo e a outra
+origem identifica um anel, a linha fica pendente de confirmação para o
+modelo Padrão (ver 7.1). Usa somente a API pública da `PrintQueue`, que fica inalterada.
 Inclusões da mesma origem mantêm o comportamento da v1.2.0
 (`add_or_increment`, preservando o primeiro cadastro). A interface só
 apresenta o conflito ao operador. `CatalogTab.add_product_to_queue()`

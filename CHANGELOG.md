@@ -38,6 +38,9 @@ checkpoint de mesmo nome.
   apresentadas ao operador, que escolhe a origem ou cancela. Diferenças só
   de acento não são conflito. Inclusões canceladas não são anunciadas como
   adicionadas; em seleção múltipla, a mensagem informa as canceladas.
+  Se o cadastro que prevalece não informa o tipo e a outra origem
+  identifica um anel, a linha consolidada fica no grupo de anéis pendentes
+  (Padrão só com confirmação), sem habilitar a etiqueta especial.
 - Seletor de rolo antes de cada impressão da fila: Padrão 30 × 15 mm (3
   colunas) ou Anel 95 × 12 mm (1 coluna), com quantidade por formato,
   impressão de uma etiqueta de anel de teste e cancelamento sem perda da
@@ -46,13 +49,18 @@ checkpoint de mesmo nome.
 ### Changed
 - Após a impressão, a fila remove apenas as quantidades do lote confirmado;
   itens do outro rolo e inclusões feitas durante a impressão permanecem.
+- A classificação dos produtos do Jueri é resolvida na conclusão da
+  pesquisa e acompanha os resultados: trocar de aba ou abrir e fechar
+  Configurações não a perde nem gera requisições na inclusão. O contexto da
+  API só é recriado quando as credenciais mudam; nesse caso, resultados e
+  pesquisas do contexto anterior são descartados e a fila é preservada.
 
 - Smoke test do EXE espera a criação do perfil isolado (limite de 60 s), em
   vez de uma espera fixa de 5 s; os três critérios originais são mantidos.
 
 ### Compatibility
-- ZPL das etiquetas convencionais byte a byte idêntico à v1.2.0 (70.109
-  comandos comparados sobre 5.095 registros da planilha V8.0, API simulada e
+- ZPL das etiquetas convencionais byte a byte idêntico à v1.2.0 (70.225
+  comandos comparados na Rodada 03 sobre 5.095 registros da planilha V8.0, API simulada e
   casos sintéticos; zero divergências). ZPL de anéis idêntico à V6 (1.054
   comandos).
 - Planilha, mapeamento global de colunas, integração Jueri, configurações em

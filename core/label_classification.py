@@ -9,6 +9,7 @@ mudam o modelo nem o material.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from enum import Enum
 
 from core.catalog_product import CatalogProduct
@@ -28,6 +29,9 @@ _MATERIALS = {
 
 ORIGIN_EXCEL = "excel"
 ORIGIN_JUERI = "jueri"
+# Marca a linha consolidada cujo cadastro escolhido não informa o tipo,
+# enquanto a outra origem identifica um anel.
+PENDING_RING = "anel_sem_tipo_no_cadastro"
 
 
 class LabelKind(Enum):
@@ -94,11 +98,28 @@ def ring_material(product: CatalogProduct) -> str:
     return found.pop()
 
 
+def keep_ring_identification(product: CatalogProduct, other: CatalogProduct) -> CatalogProduct:
+    """Na consolidação, um cadastro sem tipo não apaga o anel identificado
+    pela outra origem: a linha fica pendente, sem etiqueta especial."""
+    if is_ring(product) or has_type(product) or not is_ring(other):
+        return product
+    return replace(product, attributes={**product.attributes, PENDING_RING: True})
+
+
+def is_pending_ring(product: CatalogProduct) -> bool:
+    """Anel identificado só pela outra origem de uma linha consolidada."""
+    return not is_ring(product) and bool(product.attributes.get(PENDING_RING))
+
+
 def label_kind(product: CatalogProduct) -> LabelKind:
     """Anel do Jueri (em categoria ou subcategoria) fica sempre no grupo
     separado: a etiqueta especial de anel só usa o material homologado da
-    planilha, e o rolo Padrão exige confirmação. Anéis do Excel continuam no
-    lote de anéis, que é bloqueado se o cadastro estiver incompleto."""
+    planilha, e o rolo Padrão exige confirmação. O mesmo vale para a linha
+    consolidada cujo cadastro não informa o tipo, mas a outra origem
+    identifica um anel. Anéis do Excel continuam no lote de anéis, que é
+    bloqueado se o cadastro estiver incompleto."""
+    if is_pending_ring(product):
+        return LabelKind.RING_WITHOUT_MATERIAL
     if not is_ring(product):
         return LabelKind.STANDARD
     if origin(product) == ORIGIN_JUERI:
