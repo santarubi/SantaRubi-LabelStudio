@@ -4,7 +4,13 @@ Todas as versões abaixo têm o detalhamento completo em
 [DOCUMENTACAO_CHECKPOINT.md](DOCUMENTACAO_CHECKPOINT.md), no capítulo/
 checkpoint de mesmo nome.
 
-## [v1.3.0] - Candidata (aguardando revisão independente)
+## [v1.3.0] - 2026-12-23
+
+Aprovada na revisão técnica independente (Rodada 04) e na homologação física
+da diretoria. Código homologado: commit `7b03ccf`. Executável: SHA-256
+`AD9AA3F72A19BCA020746C561D4A4D6C35B79BF360509632D217CA7097FD30C7`.
+Instalação de produção e rollback para a v1.2.0 em
+[docs/RELEASE_v1.3.0.md](docs/RELEASE_v1.3.0.md).
 
 ### Added
 - Etiqueta de anéis BOPP 95 × 12 mm, alça à direita, uma coluna, 203 dpi

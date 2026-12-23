@@ -104,7 +104,11 @@ Registrar apenas mudanças relevantes para o projeto.
 
 ---
 
-# v1.3.0 (candidata)
+# v1.3.0 (produção desde 2026-12-23)
+
+Homologada após quatro rodadas de revisão independente e homologação física
+da diretoria. Procedimento de instalação e rollback em
+`docs/RELEASE_v1.3.0.md`.
 
 ## Impressão
 

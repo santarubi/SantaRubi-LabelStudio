@@ -6,8 +6,9 @@ anéis 95×12mm (1 coluna, a partir da v1.3.0) numa impressora
 térmica ELGIN L42PRO FULL, via comando ZPL nativo (RAW), sem depender do
 driver gráfico do Windows.
 
-**Versão atual homologada em produção:** `v1.2.0`. **Versão candidata:**
-`v1.3.0` (etiquetas de anéis, aguardando revisão independente). Ver
+**Versão atual em produção:** `v1.3.0` (etiquetas de anéis), publicada em
+2026-12-23. A `v1.2.0` permanece disponível para rollback (ver
+[docs/RELEASE_v1.3.0.md](docs/RELEASE_v1.3.0.md)). Ver
 [CHANGELOG.md](CHANGELOG.md) para o histórico completo de versões,
 [ARCHITECTURE.md](ARCHITECTURE.md) para a documentação técnica e
 [docs/RELEASE_v1.1.2.md](docs/RELEASE_v1.1.2.md) para o processo de release.
