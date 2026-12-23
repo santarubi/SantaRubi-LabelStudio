@@ -4,8 +4,9 @@ A fila tem uma linha por código. Quando o mesmo código chega pelas duas
 origens, o cadastro da planilha Excel prevalece, qualquer que seja a ordem
 de inclusão, e as quantidades são somadas. Divergências nos dados impressos
 nunca são resolvidas em silêncio: viram conflitos para o operador decidir.
-Se o cadastro que prevalece não informa o tipo e a outra origem identifica
-um anel, a linha fica pendente de confirmação (ver keep_ring_identification).
+Se o cadastro que prevalece não informa o tipo e a outra linha identifica
+um anel (ou já carregava essa identificação), a linha fica pendente de
+confirmação (ver keep_ring_identification).
 Inclusões da mesma origem mantêm o comportamento da v1.2.0.
 """
 
@@ -21,11 +22,11 @@ from core.label_classification import (
     ORIGIN_EXCEL,
     ORIGIN_JUERI,
     classification_text,
-    has_type,
     keep_ring_identification,
+    knows_type,
     materials,
     origin,
-    ring_types,
+    ring_evidence,
 )
 from core.print_item import PrintItem, normalize_quantity
 from core.print_queue import PrintQueue
@@ -77,13 +78,14 @@ def _materials_text(product: CatalogProduct) -> str:
 
 
 def _classification_pairs(excel: CatalogProduct, jueri: CatalogProduct) -> list[tuple[str, str, str]]:
-    """Tipo e material vêm de qualquer campo de classificação das duas origens.
+    """Tipo e material vêm de qualquer campo de classificação das duas origens;
+    numa linha pendente, o anel identificado antes conta como tipo.
     Diferenças só de acento, caixa ou plural são equivalentes; tipo ou
     material ausente em uma das origens não é divergência."""
-    if not ring_types(excel) and not ring_types(jueri):
+    if not ring_evidence(excel) and not ring_evidence(jueri):
         return [("Categoria", _text(excel.display_category), _text(jueri.display_category))]
     pairs = []
-    if has_type(excel) and has_type(jueri) and ring_types(excel) != ring_types(jueri):
+    if knows_type(excel) and knows_type(jueri) and ring_evidence(excel) != ring_evidence(jueri):
         pairs.append(("Classificação", classification_text(excel), classification_text(jueri)))
     if materials(jueri) and materials(excel) != materials(jueri):
         pairs.append(("Material", _materials_text(excel), _materials_text(jueri)))

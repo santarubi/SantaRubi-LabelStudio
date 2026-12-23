@@ -196,12 +196,15 @@ class ContextChangeTests(JueriContextTests):
         self.assertEqual(self.kinds(), {"171003": LabelKind.RING_WITHOUT_MATERIAL, "181002": LabelKind.STANDARD})
         self.assert_no_request_after_search()
 
-    def test_settings_without_change_reuses_category_cache(self) -> None:
+    def test_settings_without_change_keeps_results_and_refreshes_categories(self) -> None:
+        # Rodada 04: sem alteração de credenciais, os resultados ficam e a
+        # próxima pesquisa recarrega a lista de categorias (comportamento da R02).
         self.search(jueri("171003", 3, None))
         self.open_settings()
         self.switch_tabs()
+        self.assertEqual(len(self.panel.results), 1)
         self.search(jueri("171004", 3, 31))
-        self.assertEqual(len(self.http_calls), 1)
+        self.assertEqual(len(self.http_calls), 2)
 
     def test_conventional_product_keeps_v120_data_after_tab_switch(self) -> None:
         source = jueri("181002", 4, 41, description="COLAR")

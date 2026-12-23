@@ -132,7 +132,8 @@ Registrar apenas mudanças relevantes para o projeto.
   aba ou abrir Configurações). Um anel vindo só do Jueri, reconhecido em qualquer dos
   dois campos, fica em grupo próprio e pode ser impresso no modelo
   convencional da v1.2.0 mediante confirmação explícita do operador. O mesmo
-  vale para a linha consolidada cuja planilha não informa o tipo.
+  vale para a linha consolidada cujo cadastro não informa o tipo (também em
+  consolidações sucessivas) e para classificação fora da lista do Jueri.
 
 ---
 

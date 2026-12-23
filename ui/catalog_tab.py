@@ -41,7 +41,16 @@ from core.print_item import PrintItem, normalize_quantity
 from core.print_layout import BATCH_COLUMN_PITCH, BATCH_ROW_COLUMNS
 from core.print_log import log_print_job
 from core.print_queue import PrintQueue
-from core.label_classification import LabelKind, is_pending_ring, label_kind, ring_material
+from core.label_classification import (
+    ORIGIN_JUERI,
+    LabelKind,
+    has_unknown_classification,
+    is_pending_ring,
+    is_ring,
+    label_kind,
+    pending_ring_source,
+    ring_material,
+)
 from core.print_queue_adapter import PrintQueueAdapter
 from core.printer import PrinterService
 from core.queue_consolidation import (
@@ -67,12 +76,27 @@ CONFIGURATION_COLLAPSED_MIN_HEIGHT = 150
 PRODUCTS_PANEL_MIN_HEIGHT = 220
 
 
+_PENDING_FROM_JUERI = (
+    "Anéis do Jueri: a etiqueta especial de anel só é gerada pela planilha Excel.",
+    "Anéis do Jueri no modelo Padrão",
+)
+# Grupo pendente que não foi (só) identificado pelo Jueri.
+_PENDING_NEUTRAL = (
+    "Classificação pendente: a etiqueta especial de anel só é gerada pela planilha Excel, com tipo e material.",
+    "Classificação pendente no modelo Padrão",
+)
+
+
 class _RollDialog(simpledialog.Dialog):
     """Só um lote por vez. Fechar a janela ou pressionar Esc cancela o envio."""
 
-    def __init__(self, parent: tk.Misc, standard: int, rings: int, pending: int = 0) -> None:
+    def __init__(
+        self, parent: tk.Misc, standard: int, rings: int, pending: int = 0,
+        pending_texts: tuple[str, str] = _PENDING_FROM_JUERI,
+    ) -> None:
         self.counts = {False: standard, True: rings}
         self.pending = pending
+        self.pending_texts = pending_texts
         super().__init__(parent, title=f"{APP_TITLE} · Escolher etiqueta")
 
     def body(self, master: tk.Frame) -> None:
@@ -96,11 +120,10 @@ class _RollDialog(simpledialog.Dialog):
                            command=lambda choice=ring: self._choose(choice)).pack(fill="x", padx=12, pady=4)
         if self.pending:
             quantity = "1 etiqueta" if self.pending == 1 else f"{self.pending} etiquetas"
-            ttk.Label(master, style="Subtitle.TLabel",
-                      text="Anéis do Jueri: a etiqueta especial de anel só é gerada pela planilha Excel.").pack(
-                anchor="w", padx=12, pady=(8, 2))
+            notice, button = self.pending_texts
+            ttk.Label(master, style="Subtitle.TLabel", text=notice).pack(anchor="w", padx=12, pady=(8, 2))
             ttk.Button(master, style="App.TButton",
-                       text=f"Anéis do Jueri no modelo Padrão · 30 × 15 mm    •    {quantity}",
+                       text=f"{button} · 30 × 15 mm    •    {quantity}",
                        command=lambda: self._choose("pending")).pack(fill="x", padx=12, pady=4)
 
     def buttonbox(self) -> None:
@@ -987,7 +1010,9 @@ class CatalogTab:
                 roll = "Padrão 30 × 15 mm"
                 kind = label_kind(item.product)
                 if kind is LabelKind.RING_WITHOUT_MATERIAL and is_pending_ring(item.product):
-                    roll = "Anel no Jueri, sem tipo na planilha · Padrão só com confirmação"
+                    roll = "Anel com classificação incompleta · Padrão só com confirmação"
+                elif kind is LabelKind.RING_WITHOUT_MATERIAL and has_unknown_classification(item.product):
+                    roll = "Classificação não encontrada · Padrão só com confirmação"
                 elif kind is LabelKind.RING_WITHOUT_MATERIAL:
                     roll = "Anel do Jueri · Padrão só com confirmação"
                 elif kind is LabelKind.RING:
@@ -1114,6 +1139,8 @@ class CatalogTab:
             ring_count = sum(item.quantity for item in groups[True])
             pending_count = sum(item.quantity for item in groups["pending"])
             extra = {"pending": pending_count} if pending_count else {}
+            if pending_count and not all(self._identified_by_jueri(item.product) for item in groups["pending"]):
+                extra["pending_texts"] = _PENDING_NEUTRAL
             choice = _RollDialog(self._tk_root, standard_count, ring_count, **extra).result
         finally:
             self._choosing_roll = False
@@ -1159,23 +1186,42 @@ class CatalogTab:
         )
 
     @staticmethod
+    def _identified_by_jueri(product: CatalogProduct) -> bool:
+        return (is_ring(product) and product.attributes.get("origem") == ORIGIN_JUERI) or (
+            pending_ring_source(product) == ORIGIN_JUERI
+        )
+
+    @staticmethod
     def _pending_ring_notices(items: list[PrintItem]) -> list[str]:
-        incomplete = [item.product.codigo for item in items if is_pending_ring(item.product)]
-        from_jueri = [item.product.codigo for item in items if not is_pending_ring(item.product)]
-        notices = []
-        if from_jueri:
-            notices.append(
-                f"Anéis do Jueri: {', '.join(from_jueri)}.\n\n"
-                "A etiqueta especial de anel usa somente o material cadastrado na planilha Excel. "
-                "Para gerá-la, inclua o produto pela planilha Excel."
-            )
-        if incomplete:
-            notices.append(
-                f"Anéis no Jueri sem tipo na planilha Excel: {', '.join(incomplete)}.\n\n"
-                "O Jueri classifica estes produtos como anel, mas a planilha Excel não informa o tipo. "
-                "A etiqueta especial de anel só é gerada com tipo e material cadastrados na planilha Excel."
-            )
-        return notices
+        """Um aviso por motivo, sempre com a origem real da identificação."""
+        groups: dict[str, list[str]] = {}
+        for item in items:
+            product = item.product
+            if is_pending_ring(product):
+                key = f"pendente_{pending_ring_source(product)}"
+            elif has_unknown_classification(product):
+                key = "nao_encontrada"
+            else:
+                key = "jueri"
+            groups.setdefault(key, []).append(product.codigo)
+        incomplete = (
+            "mas o cadastro em uso na fila não informa o tipo. A etiqueta especial de anel só é gerada "
+            "com tipo e material cadastrados na planilha Excel."
+        )
+        texts = {
+            "jueri": "Anéis do Jueri: {codes}.\n\nA etiqueta especial de anel usa somente o material cadastrado "
+                     "na planilha Excel. Para gerá-la, inclua o produto pela planilha Excel.",
+            "pendente_jueri": "Anéis com classificação incompleta: {codes}.\n\nO Jueri identificou estes produtos "
+                              "como anel, " + incomplete,
+            "pendente_excel": "Anéis com classificação incompleta: {codes}.\n\nA planilha Excel identificou estes "
+                              "produtos como anel em uma inclusão anterior, " + incomplete,
+            "nao_encontrada": "Classificação não encontrada no Jueri: {codes}.\n\nA categoria ou a subcategoria "
+                              "destes produtos não consta na lista de categorias do Jueri; não é possível "
+                              "confirmar se são anéis.",
+        }
+        neutral = "Anéis com classificação incompleta: {codes}.\n\nUma inclusão anterior identificou estes " \
+                  "produtos como anel, " + incomplete
+        return [texts.get(key, neutral).format(codes=", ".join(codes)) for key, codes in groups.items()]
 
     def _run_queue_print_job(
         self, labels: list[LabelData], printer_name: str, quantities: dict[str, int], ring: bool

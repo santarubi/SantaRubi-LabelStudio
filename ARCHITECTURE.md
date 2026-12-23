@@ -267,25 +267,32 @@ classificam.
   habilitada automaticamente para o Jueri. Anéis do Excel sem material
   continuam no lote de anéis, que é bloqueado sem afetar o lote Padrão.
   Também cai neste grupo a linha consolidada cujo cadastro escolhido não
-  informa o tipo, enquanto a outra origem identifica um anel
-  (`keep_ring_identification()`/`is_pending_ring()`): a identificação não
-  se perde, e a etiqueta especial não é habilitada por um cadastro
-  incompleto.
+  informa o tipo, enquanto a outra linha identifica um anel ou já carregava
+  essa identificação (`keep_ring_identification()`/`is_pending_ring()`): a
+  identificação e a origem que a fez (`anel_identificado_por`) atravessam
+  consolidações sucessivas, e a etiqueta especial não é habilitada por um
+  cadastro incompleto. Só um tipo informado encerra a pendência: cadastro
+  completo ou escolha explícita no conflito de Classificação. O mesmo grupo
+  recebe o produto do Jueri com categoria ou subcategoria fora da lista do
+  Jueri (`classificacao_nao_encontrada`). Os avisos citam a origem real da
+  identificação.
 - Produtos do Jueri: `MainWindow._map_jueri_product_for_print()` mantém
   `categoria` com o nome da subcategoria (valor impresso pela v1.2.0) e
   guarda os nomes originais de categoria e subcategoria em
   `categoria_visual`/`subcategoria_visual`. Os nomes vêm da
-  `SearchClassification` resolvida pelo `JueriSearchPanel` na conclusão da
-  pesquisa (mesmo carregamento único da `CategoriesAPI`) e acompanham os
-  resultados enquanto forem válidos: a inclusão na fila nunca consulta a
-  API. Um produto com ID de classificação sem nome resolvido é recusado
+  `SearchClassification` resolvida pelo worker da pesquisa
+  (`resolve_search_classification()`) e acompanham os resultados enquanto
+  forem válidos: a inclusão na fila nunca consulta a API. Um ID ausente da
+  lista carregada faz a pesquisa recarregar a lista uma vez. Um produto com ID de classificação sem nome resolvido é recusado
   (`ClassificationUnavailable`) e a seleção inteira não entra na fila, com
   aviso para refazer a pesquisa.
-- Contexto da API: a troca de aba e o fechamento de Configurações só criam
-  outro `JueriClient`/`CategoriesAPI` se as credenciais mudarem de fato.
-  Nesse caso, os resultados do contexto anterior e a pesquisa em andamento
-  são descartados (`JueriSearchPanel.discard_results()`), sem alterar a
-  fila de impressão.
+- Contexto da API: a troca de aba e o fechamento de Configurações com as
+  mesmas credenciais renovam só a lista de categorias para a próxima
+  pesquisa (como na R02), sem descartar resultados. Credenciais alteradas
+  criam outro `JueriClient`, descartam os resultados e a pesquisa em
+  andamento (`JueriSearchPanel.discard_results()`) e preservam a fila. Cada
+  pesquisa usa só o `ProductsAPI`/`CategoriesAPI` com que começou, e um
+  worker já descartado não faz nenhuma consulta.
 
 ### 7.2 Consolidação entre origens (v1.3.0)
 
@@ -299,8 +306,9 @@ equivalentes; material ausente no Jueri não é divergência. O conflito
 mostra a classificação completa de cada origem. `apply_addition()`
 usa o cadastro do Excel, ou o escolhido pelo operador, e soma as
 quantidades. Se o cadastro que prevalece não informa o tipo e a outra
-origem identifica um anel, a linha fica pendente de confirmação para o
-modelo Padrão (ver 7.1). Usa somente a API pública da `PrintQueue`, que fica inalterada.
+linha identifica um anel (ou já estava pendente), a linha fica pendente de
+confirmação para o modelo Padrão (ver 7.1); a pendência conta como tipo
+para o conflito de Classificação. Usa somente a API pública da `PrintQueue`, que fica inalterada.
 Inclusões da mesma origem mantêm o comportamento da v1.2.0
 (`add_or_increment`, preservando o primeiro cadastro). A interface só
 apresenta o conflito ao operador. `CatalogTab.add_product_to_queue()`

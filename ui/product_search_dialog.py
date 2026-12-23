@@ -32,7 +32,7 @@ import threading
 import tkinter as tk
 from dataclasses import dataclass, field
 from tkinter import ttk
-from typing import Any, Callable
+from typing import Any, Callable, NamedTuple
 
 from app.api.categories import CategoriesAPI
 from app.api.date_filters import DateFilterError, build_date_range_filter, today_br, yesterday_br
@@ -76,40 +76,63 @@ class ClassificationUnavailable(LookupError):
     """O produto tem IDs de classificação sem nome resolvido na pesquisa vigente."""
 
 
+class ResolvedNames(NamedTuple):
+    categoria: str
+    subcategoria: str
+    unknown: bool
+
+
 @dataclass(frozen=True)
 class SearchClassification:
-    """Nomes de categoria e subcategoria resolvidos na conclusão da pesquisa.
+    """Nomes de categoria e subcategoria resolvidos pela pesquisa.
 
     Acompanham os resultados enquanto eles forem válidos: a inclusão na fila
-    usa estes nomes e nunca consulta a API de novo.
+    usa estes nomes e nunca consulta a API de novo. `None` marca um ID que a
+    lista de categorias do Jueri não contém.
     """
 
-    categories: dict[int, str] = field(default_factory=dict)
-    subcategories: dict[int, str] = field(default_factory=dict)
+    categories: dict[int, str | None] = field(default_factory=dict)
+    subcategories: dict[int, str | None] = field(default_factory=dict)
 
     @classmethod
     def resolve(cls, products: list[Product], categories_api: Any) -> "SearchClassification":
-        def names(ids: set[int], method: str) -> dict[int, str]:
+        def names(ids: set[int], method: str) -> dict[int, str | None]:
             resolver = getattr(categories_api, method, None)
-            return {item: (resolver(item) if callable(resolver) else None) or "" for item in ids}
+            if not callable(resolver):
+                return {item: "" for item in ids}
+            return {item: resolver(item) or None for item in ids}
 
         category_ids = {p.fk_categoria_id for p in products if p.fk_categoria_id is not None}
         subcategory_ids = {p.fk_subcategoria_id for p in products if p.fk_subcategoria_id is not None}
         return cls(names(category_ids, "nome_categoria"), names(subcategory_ids, "nome_subcategoria"))
 
-    def names_for(self, product: Product) -> tuple[str, str]:
-        """(categoria, subcategoria) do produto; sem o nome resolvido, recusa."""
-        return self._name(self.categories, product.fk_categoria_id, product), self._name(
-            self.subcategories, product.fk_subcategoria_id, product
-        )
+    @property
+    def has_unknown(self) -> bool:
+        return None in self.categories.values() or None in self.subcategories.values()
+
+    def names_for(self, product: Product) -> ResolvedNames:
+        """Nomes do produto; sem a resolução desta pesquisa, recusa."""
+        categoria, unknown_category = self._name(self.categories, product.fk_categoria_id, product)
+        subcategoria, unknown_subcategory = self._name(self.subcategories, product.fk_subcategoria_id, product)
+        return ResolvedNames(categoria, subcategoria, unknown_category or unknown_subcategory)
 
     @staticmethod
-    def _name(names: dict[int, str], item: int | None, product: Product) -> str:
+    def _name(names: dict[int, str | None], item: int | None, product: Product) -> tuple[str, bool]:
         if item is None:
-            return ""
+            return "", False
         if item not in names:
             raise ClassificationUnavailable(product.codigo_barras or str(product.id))
-        return names[item]
+        return names[item] or "", names[item] is None
+
+
+def resolve_search_classification(products: list[Product], categories_api: Any) -> tuple[SearchClassification, Any]:
+    """Resolve os nomes da pesquisa. Um ID ausente da lista carregada (categoria
+    criada depois do carregamento) faz a pesquisa recarregar a lista uma vez."""
+    classification = SearchClassification.resolve(products, categories_api)
+    if classification.has_unknown and isinstance(categories_api, CategoriesAPI):
+        categories_api = CategoriesAPI(categories_api.client)
+        classification = SearchClassification.resolve(products, categories_api)
+    return classification, categories_api
 
 
 def filter_products(
@@ -439,6 +462,8 @@ class JueriSearchPanel(ttk.Frame):
         return ""
 
     def _subcategory_name(self, product: Product) -> str:
+        if product.fk_subcategoria_id in self.classification.subcategories:
+            return self.classification.subcategories[product.fk_subcategoria_id] or ""
         if product.fk_subcategoria_id is None or self.categories_api is None:
             return ""
         resolver = getattr(self.categories_api, "nome_subcategoria", None)
@@ -450,12 +475,12 @@ class JueriSearchPanel(ttk.Frame):
     def _category_id(self) -> int | None:
         return self._category_ids_by_name.get(self.category_var.get())
 
-    def _load_category_mapping(self) -> dict[str, int]:
-        if self.categories_api is None:
+    def _load_category_mapping(self, categories_api: Any) -> dict[str, int]:
+        if categories_api is None:
             return dict(self._category_ids_by_name)
         return {
             name: category_id
-            for category_id, name in self.categories_api.categoria_por_id.items()
+            for category_id, name in categories_api.categoria_por_id.items()
             if name
         }
 
@@ -465,21 +490,24 @@ class JueriSearchPanel(ttk.Frame):
         date_params: dict[str, str],
         stock_filter: str,
         category_name: str,
+        context: tuple[Any, Any] | None = None,
     ) -> tuple[list[Product], dict[str, int], bool]:
-        category_mapping = self._load_category_mapping()
+        """`context` = (ProductsAPI, CategoriesAPI) com que a pesquisa começou."""
+        products_api, categories_api = context or (self.products_api, self.categories_api)
+        category_mapping = self._load_category_mapping(categories_api)
         category_id = category_mapping.get(category_name)
         server_filters: dict[str, Any] = dict(date_params)
         if category_id is not None:
             server_filters["categoria_id"] = category_id
         codes = parse_multiple_codes(query) if query else None
         if codes is not None:
-            products = self.products_api.search_multiple_products(codes, **server_filters)
+            products = products_api.search_multiple_products(codes, **server_filters)
             loaded_complete = True
         elif date_params or stock_filter != STOCK_ALL or category_id is not None:
-            products = self.products_api.search_all_pages(search=query or None, **server_filters)
+            products = products_api.search_all_pages(search=query or None, **server_filters)
             loaded_complete = True
         else:
-            products = self.products_api.search_products(search=query or None).products
+            products = products_api.search_products(search=query or None).products
             loaded_complete = False
         return products, category_mapping, loaded_complete
 
@@ -514,42 +542,50 @@ class JueriSearchPanel(ttk.Frame):
         self.status_var.set("Pesquisando..." if (query or date_params) else "Carregando produtos...")
         self._notify_filters_changed()
 
-        result_queue: queue.Queue[
-            tuple[list[Product], dict[str, int], bool, JueriError | None]
-        ] = queue.Queue()
+        result_queue: queue.Queue[tuple[Any, ...]] = queue.Queue()
+        context = (self.products_api, self.categories_api)
 
         def execute() -> None:
+            # A pesquisa usa só o contexto com que começou; se já foi descartada,
+            # nenhuma consulta é feita.
+            if generation != self._search_generation:
+                return
+            refreshed = None
             try:
                 products, category_mapping, loaded_complete = self._fetch_products(
-                    query, date_params, stock_filter, category_name
+                    query, date_params, stock_filter, category_name, context
                 )
+                classification, categories_api = resolve_search_classification(products, context[1])
+                if categories_api is not context[1]:
+                    refreshed = categories_api
+                    category_mapping = self._load_category_mapping(categories_api)
                 error: JueriError | None = None
             except JueriError as exc:
                 products, category_mapping, loaded_complete, error = [], {}, False, exc
-            result_queue.put((products, category_mapping, loaded_complete, error))
+                classification = SearchClassification()
+            result_queue.put((products, category_mapping, loaded_complete, error, classification, refreshed))
 
         if self.async_search:
             threading.Thread(target=execute, daemon=True).start()
             self._poll_job = self.after(40, lambda: self._poll_search_result(generation, result_queue))
         else:
             execute()
-            products, category_mapping, loaded_complete, error = result_queue.get_nowait()
-            self._finish_search(generation, products, category_mapping, loaded_complete, error)
+            self._finish_search(generation, *result_queue.get_nowait())
 
     def _poll_search_result(
         self,
         generation: int,
-        result_queue: queue.Queue[tuple[list[Product], dict[str, int], bool, JueriError | None]],
+        result_queue: queue.Queue[tuple[Any, ...]],
     ) -> None:
         self._poll_job = None
         if generation != self._search_generation or not self.winfo_exists():
             return
         try:
-            products, category_mapping, loaded_complete, error = result_queue.get_nowait()
+            result = result_queue.get_nowait()
         except queue.Empty:
             self._poll_job = self.after(40, lambda: self._poll_search_result(generation, result_queue))
             return
-        self._finish_search(generation, products, category_mapping, loaded_complete, error)
+        self._finish_search(generation, *result)
 
     def _finish_search(
         self,
@@ -558,13 +594,16 @@ class JueriSearchPanel(ttk.Frame):
         category_mapping: dict[str, int],
         loaded_complete: bool,
         error: JueriError | None,
+        classification: SearchClassification | None = None,
+        refreshed_categories: Any = None,
     ) -> None:
         if generation != self._search_generation or not self.winfo_exists():
             return
         self._search_in_progress = False
-        if error is None:
+        if error is None and classification is None:
             try:
-                classification = SearchClassification.resolve(products, self.categories_api)
+                classification, categories_api = resolve_search_classification(products, self.categories_api)
+                refreshed_categories = categories_api if categories_api is not self.categories_api else None
             except JueriError as exc:
                 error = exc
         if error is not None:
@@ -585,6 +624,8 @@ class JueriSearchPanel(ttk.Frame):
             self.category_var.set(CATEGORY_ALL)
         self._source_results = list(products)
         self.classification = classification
+        if refreshed_categories is not None:
+            self.categories_api = refreshed_categories
         self._apply_filters_and_sort()
         if self.on_status_changed is not None:
             self.on_status_changed("Conectado")
