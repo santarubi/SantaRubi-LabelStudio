@@ -88,6 +88,13 @@ class CatalogRepository:
         if not subcategoria_visual and legacy_is_subcategory:
             subcategoria_visual = categoria_etiqueta
 
+        # A V8 alterna a posição de tipo e material entre linhas. Guarde ambos
+        # para os anéis, sem substituir o mapeamento das etiquetas padrão.
+        ring_fields = tuple(
+            self._as_text(value) for header, value in row.items()
+            if value and normalize_header(header) in {"CATEGORIA", "SUBCATEGORIA"}
+        )
+
         return CatalogProduct(
             codigo=self._as_text(self._mapped_value(row, column_map, "codigo")),
             descricao=self._as_text(self._mapped_value(row, column_map, "descricao")),
@@ -105,6 +112,7 @@ class CatalogRepository:
                 "subcategoria_visual": subcategoria_visual,
                 "quantidade_estoque": self._mapped_value(row, column_map, "estoque"),
                 "origem": "excel",
+                "ring_fields": ring_fields,
             },
         )
 

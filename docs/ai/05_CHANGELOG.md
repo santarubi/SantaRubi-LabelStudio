@@ -104,6 +104,43 @@ Registrar apenas mudanças relevantes para o projeto.
 
 ---
 
+# v1.3.0 (produção desde 2026-12-23)
+
+Homologada após quatro rodadas de revisão independente e homologação física
+da diretoria. Procedimento de instalação e rollback em
+`docs/RELEASE_v1.3.0.md`.
+
+## Impressão
+
+- Etiqueta de anéis BOPP 95 × 12 mm, alça à direita, uma coluna
+  (`ZplBuilder.build_ring()`, constantes `RING_*` em `core/print_layout.py`),
+  incorporada do pacote V6 validado fisicamente, com as faces invertidas por
+  autorização da diretoria: numeração, material e preço na primeira face;
+  código de barras, código e descrição na segunda, antes da alça.
+- Seletor de rolo na fila universal: um formato físico por lote, impressão de
+  uma etiqueta de anel de teste e remoção apenas das quantidades confirmadas.
+- Classificação de anéis e material em `core/label_classification.py`
+  (`is_ring()`, `ring_material()`, `label_kind()`), separada da conversão
+  feita pelo `PrintQueueAdapter`. Aceita plurais ANÉIS/ALIANÇAS.
+- Consolidação do mesmo código entre Excel e Jueri em
+  `core/queue_consolidation.py`, independente da ordem de inclusão.
+
+## Compatibilidade
+
+- ZPL convencional idêntico à v1.2.0 (comparação byte a byte, zero
+  divergências). Integração Jueri, planilha e configurações inalteradas.
+- Produtos Jueri, pelo caminho real da interface, recebem em `categoria` o
+  nome da subcategoria (valor impresso pela v1.2.0); os nomes de categoria e
+  subcategoria ficam em `categoria_visual`/`subcategoria_visual`, resolvidos
+  na conclusão da pesquisa (sem requisição na inclusão, mesmo após trocar de
+  aba ou abrir Configurações). Um anel vindo só do Jueri, reconhecido em qualquer dos
+  dois campos, fica em grupo próprio e pode ser impresso no modelo
+  convencional da v1.2.0 mediante confirmação explícita do operador. O mesmo
+  vale para a linha consolidada cujo cadastro não informa o tipo (também em
+  consolidações sucessivas) e para classificação fora da lista do Jueri.
+
+---
+
 # Próximas versões
 
 As mudanças futuras serão registradas neste documento seguindo o mesmo

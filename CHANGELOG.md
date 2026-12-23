@@ -4,6 +4,81 @@ Todas as versões abaixo têm o detalhamento completo em
 [DOCUMENTACAO_CHECKPOINT.md](DOCUMENTACAO_CHECKPOINT.md), no capítulo/
 checkpoint de mesmo nome.
 
+## [v1.3.0] - 2026-12-23
+
+Aprovada na revisão técnica independente (Rodada 04) e na homologação física
+da diretoria. Código homologado: commit `7b03ccf`. Executável: SHA-256
+`AD9AA3F72A19BCA020746C561D4A4D6C35B79BF360509632D217CA7097FD30C7`.
+Instalação de produção e rollback para a v1.2.0 em
+[docs/RELEASE_v1.3.0.md](docs/RELEASE_v1.3.0.md).
+
+### Added
+- Etiqueta de anéis BOPP 95 × 12 mm, alça à direita, uma coluna, 203 dpi
+  (`ZplBuilder.build_ring()`, base no pacote V6 validado fisicamente na Elgin
+  L42 Pro Full). Faces invertidas em relação à V6, por autorização da
+  diretoria, porque a ponta adesiva da alça cobria o código de barras:
+  - primeira face: numeração (`Nº 15`), material e preço, centralizados na
+    área útil de 64 a 236 pontos, com margem de colagem à esquerda;
+  - segunda face, antes da alça: código de barras, código e descrição (uma
+    linha, corte rígido em 26 caracteres), com as posições da V6 deslocadas
+    240 pontos;
+  - a alça de 35 mm permanece sem impressão. Posições verticais, fontes,
+    barras e conteúdo são os da V6. A largura da fonte do material se
+    adapta à nova área (AÇO INOX - DOURADO 12, AÇO INOX - PRATA 14).
+- Identificação automática de ANEL, ANEL REGULÁVEL, ANEL SOLITÁRIO e ALIANÇA
+  (com complementos e plurais ANÉIS/ALIANÇAS) pelos campos de
+  classificação, ignorando caixa e acentos. A descrição livre não altera o
+  modelo (`core/label_classification.py`).
+- Material impresso a partir das colunas CATEGORIA/SUBCATEGORIA em qualquer
+  ordem: BANHADO OURO, BANHADO PRATA, AÇO INOX - PRATA, AÇO INOX - DOURADO e
+  PRATA 925. No Excel, material ausente ou conflitante bloqueia o lote de
+  anéis e informa o código, sem impedir o lote Padrão.
+- Anéis vindos só do Jueri, reconhecidos na categoria ou na subcategoria,
+  ficam em grupo próprio: não bloqueiam os anéis do Excel e só imprimem no
+  modelo Padrão da v1.2.0 após escolha e confirmação explícitas do
+  operador. A etiqueta especial de anel usa somente o material da planilha.
+- Consolidação determinística do mesmo código vindo do Excel e do Jueri
+  (`core/queue_consolidation.py`): vale o cadastro do Excel, as quantidades
+  são somadas e divergências de descrição, preço, numeração, categoria,
+  classificação (ex. ANEL x COLAR, ANEL x ALIANÇA) ou material são
+  apresentadas ao operador, que escolhe a origem ou cancela. Diferenças só
+  de acento não são conflito. Inclusões canceladas não são anunciadas como
+  adicionadas; em seleção múltipla, a mensagem informa as canceladas.
+  Se o cadastro que prevalece não informa o tipo e a outra origem
+  identifica um anel, a linha consolidada fica no grupo de anéis pendentes
+  (Padrão só com confirmação), sem habilitar a etiqueta especial. A
+  pendência atravessa consolidações sucessivas e só termina com tipo
+  informado ou escolha explícita; o aviso cita a origem real da
+  identificação. Produto do Jueri com classificação fora da lista do Jueri
+  também exige confirmação.
+- Seletor de rolo antes de cada impressão da fila: Padrão 30 × 15 mm (3
+  colunas) ou Anel 95 × 12 mm (1 coluna), com quantidade por formato,
+  impressão de uma etiqueta de anel de teste e cancelamento sem perda da
+  fila. A fila exibe o formato e o material de cada item.
+
+### Changed
+- Após a impressão, a fila remove apenas as quantidades do lote confirmado;
+  itens do outro rolo e inclusões feitas durante a impressão permanecem.
+- A classificação dos produtos do Jueri é resolvida na conclusão da
+  pesquisa e acompanha os resultados: trocar de aba ou abrir e fechar
+  Configurações não a perde nem gera requisições na inclusão. O contexto da
+  API só é recriado quando as credenciais mudam; nesse caso, resultados e
+  pesquisas do contexto anterior são descartados e a fila é preservada.
+  Com as mesmas credenciais, a próxima pesquisa recarrega as categorias
+  (categorias renomeadas ou criadas no Jueri são reconhecidas). Cada
+  pesquisa usa só o contexto com que começou.
+
+- Smoke test do EXE espera a criação do perfil isolado (limite de 60 s), em
+  vez de uma espera fixa de 5 s; os três critérios originais são mantidos.
+
+### Compatibility
+- ZPL das etiquetas convencionais byte a byte idêntico à v1.2.0 (70.257
+  comandos comparados na Rodada 04 sobre 5.095 registros da planilha V8.0, API simulada e
+  casos sintéticos; zero divergências). ZPL de anéis idêntico à V6 (1.054
+  comandos).
+- Planilha, mapeamento global de colunas, integração Jueri, configurações em
+  `%LOCALAPPDATA%` e configurações da impressora inalterados.
+
 ## [v1.2.0] - 2026-10-24
 
 ### Changed

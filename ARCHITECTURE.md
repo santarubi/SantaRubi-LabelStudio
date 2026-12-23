@@ -160,6 +160,14 @@ PrinterService(printer_name).print_raw(zpl)
 - Nenhuma lógica de posicionamento, truncamento ou geração de ZPL existe
   fora de `ZplBuilder` — se um dia mudar de impressora/firmware, este é o
   único módulo que precisa mudar.
+- `ZplBuilder.build_ring(label)` (v1.3.0) gera uma etiqueta de anel 95 × 12 mm
+  por comando, em uma coluna. Primeira face (0–240): numeração, material e
+  preço em `RING_INFO_X`/`RING_INFO_WIDTH` (64/172, margem de colagem).
+  Segunda face (240–480, `RING_CODE_FACE_X`): código de barras, código e
+  descrição. Alça (480–760) sem impressão. A fila separa os itens em dois grupos (padrão e
+  anel) por `is_ring()`; o usuário escolhe no seletor de rolo qual grupo
+  imprimir, e os formatos nunca se misturam no mesmo lote. O grupo padrão
+  continua passando exatamente por `build_row()` como na v1.2.0.
 
 ## 5. Fluxo do Catálogo Integrado
 
@@ -233,6 +241,81 @@ bruta, para permitir indireção futura) e `product.numeracao`. Nenhuma
 regra de impressão (agrupamento em colunas, largura de rolo, envio para a
 impressora) vive aqui.
 
+Desde a v1.3.0, `labels_for_items(items, ring=False)` expande apenas os
+itens do rolo escolhido; `to_label_data()` delega a ele com o mesmo
+resultado. Com `ring=True`, `categoria` recebe o material de
+`ring_material()`. A classificação não vive aqui: o adapter só a reexporta
+por compatibilidade.
+
+### 7.1 Classificação do modelo de etiqueta (v1.3.0)
+
+`core/label_classification.py` decide o modelo de cada produto pelos campos
+de classificação (`display_category`, `categoria_visual`,
+`subcategoria_visual` e `ring_fields`, os valores brutos das colunas
+CATEGORIA/SUBCATEGORIA lidos pelo `CatalogRepository` sem alterar o
+mapeamento global). A descrição livre, o preço e o fornecedor nunca
+classificam.
+
+- `is_ring()`: a primeira palavra é ANEL, ANÉIS, ALIANÇA ou ALIANÇAS, sem
+  considerar caixa e acentos.
+- `ring_material()`: um dos cinco materiais; ausente ou conflitante gera
+  `ValueError` com o código.
+- `label_kind()`: `STANDARD`, `RING` ou `RING_WITHOUT_MATERIAL`. Este último
+  vale para todo anel de origem Jueri, reconhecido na categoria ou na
+  subcategoria: forma um grupo próprio, impresso no modelo Padrão apenas
+  após confirmação explícita. A etiqueta especial de anel nunca é
+  habilitada automaticamente para o Jueri. Anéis do Excel sem material
+  continuam no lote de anéis, que é bloqueado sem afetar o lote Padrão.
+  Também cai neste grupo a linha consolidada cujo cadastro escolhido não
+  informa o tipo, enquanto a outra linha identifica um anel ou já carregava
+  essa identificação (`keep_ring_identification()`/`is_pending_ring()`): a
+  identificação e a origem que a fez (`anel_identificado_por`) atravessam
+  consolidações sucessivas, e a etiqueta especial não é habilitada por um
+  cadastro incompleto. Só um tipo informado encerra a pendência: cadastro
+  completo ou escolha explícita no conflito de Classificação. O mesmo grupo
+  recebe o produto do Jueri com categoria ou subcategoria fora da lista do
+  Jueri (`classificacao_nao_encontrada`). Os avisos citam a origem real da
+  identificação.
+- Produtos do Jueri: `MainWindow._map_jueri_product_for_print()` mantém
+  `categoria` com o nome da subcategoria (valor impresso pela v1.2.0) e
+  guarda os nomes originais de categoria e subcategoria em
+  `categoria_visual`/`subcategoria_visual`. Os nomes vêm da
+  `SearchClassification` resolvida pelo worker da pesquisa
+  (`resolve_search_classification()`) e acompanham os resultados enquanto
+  forem válidos: a inclusão na fila nunca consulta a API. Um ID ausente da
+  lista carregada faz a pesquisa recarregar a lista uma vez. Um produto com ID de classificação sem nome resolvido é recusado
+  (`ClassificationUnavailable`) e a seleção inteira não entra na fila, com
+  aviso para refazer a pesquisa.
+- Contexto da API: a troca de aba e o fechamento de Configurações com as
+  mesmas credenciais renovam só a lista de categorias para a próxima
+  pesquisa (como na R02), sem descartar resultados. Credenciais alteradas
+  criam outro `JueriClient`, descartam os resultados e a pesquisa em
+  andamento (`JueriSearchPanel.discard_results()`) e preservam a fila. Cada
+  pesquisa usa só o `ProductsAPI`/`CategoriesAPI` com que começou, e um
+  worker já descartado não faz nenhuma consulta.
+
+### 7.2 Consolidação entre origens (v1.3.0)
+
+`core/queue_consolidation.py` trata o mesmo código incluído pelo Excel e
+pelo Jueri. `plan_addition()` não altera a fila: apenas identifica a origem
+Excel e a Jueri e lista os conflitos nos dados impressos (descrição, preço,
+numeração; categoria no modelo Padrão) e na classificação, lida de qualquer
+campo das duas origens: tipo (anel/aliança contra outro tipo ou contra não
+anel) e material. Diferenças só de acento, caixa ou plural são
+equivalentes; material ausente no Jueri não é divergência. O conflito
+mostra a classificação completa de cada origem. `apply_addition()`
+usa o cadastro do Excel, ou o escolhido pelo operador, e soma as
+quantidades. Se o cadastro que prevalece não informa o tipo e a outra
+linha identifica um anel (ou já estava pendente), a linha fica pendente de
+confirmação para o modelo Padrão (ver 7.1); a pendência conta como tipo
+para o conflito de Classificação. Usa somente a API pública da `PrintQueue`, que fica inalterada.
+Inclusões da mesma origem mantêm o comportamento da v1.2.0
+(`add_or_increment`, preservando o primeiro cadastro). A interface só
+apresenta o conflito ao operador. `CatalogTab.add_product_to_queue()`
+devolve `InclusionResult` (adicionado, atualizado ou cancelado), e as
+mensagens da pesquisa e do histórico do Jueri contam apenas o que de fato
+entrou na fila.
+
 ## 8. LabelData
 
 `@dataclass(frozen=True)` com os campos `codigo`, `descricao`, `categoria`,
@@ -256,7 +339,9 @@ campo, truncamento de descrição (`DESCRIPTION_MAX_CHARS`/
 (`BATCH_ROW_COLUMNS = 3`, `BATCH_COLUMN_PITCH = 264`). `ZplBuilder`
 referencia esses valores por atribuição de classe (nunca redeclara um
 literal); `ui/main_window.py` e `ui/catalog_tab.py` importam
-`BATCH_ROW_COLUMNS`/`BATCH_COLUMN_PITCH` diretamente daqui.
+`BATCH_ROW_COLUMNS`/`BATCH_COLUMN_PITCH` diretamente daqui. As constantes
+`RING_*` (v1.3.0) descrevem a etiqueta de anel 95 × 12 mm e não são usadas
+pelo layout padrão.
 
 ## 10. ZplBuilder
 

@@ -252,11 +252,13 @@ class JueriAddSelectionToQueueTests(unittest.TestCase):
         self.assertEqual(self.window.catalog_tab.added[0].codigo, "181050")
 
     def test_print_mapping_uses_subcategory_name_instead_of_category_name(self) -> None:
-        self.window._jueri_categories_api = FakeCategoriesAPI(
+        # Rodada 03: os nomes vêm da pesquisa concluída que trouxe o produto.
+        panel = self.window.jueri_search_panel
+        panel.categories_api = FakeCategoriesAPI(
             {10: "COLARES"},
             {20: "BANHADO PRATA"},
         )
-        self.window.jueri_last_search_results = [
+        products = [
             _product(
                 1,
                 "181021",
@@ -265,7 +267,7 @@ class JueriAddSelectionToQueueTests(unittest.TestCase):
                 subcategoria_id=20,
             )
         ]
-        self.window._load_jueri_results_table()
+        panel._finish_search(panel._search_generation, products, {}, True, None)
         self.window.jueri_results_tree.selection_set(["0"])
 
         self.window._on_add_jueri_selection_to_queue()

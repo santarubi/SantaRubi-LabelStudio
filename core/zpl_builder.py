@@ -14,6 +14,8 @@ módulo não declara nenhum valor próprio, para nunca duplicar calibração.
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 from typing import Any
 
 from core import print_layout
@@ -247,3 +249,83 @@ class ZplBuilder:
             lines.extend(self._build_fields(product, x_offset=index * column_pitch))
         lines.append("^XZ")
         return "\n".join(lines)
+
+    def build_ring(self, label: LabelData) -> str:
+        """Gera uma etiqueta por avanço. Nenhum campo atravessa a dobra ou a alça.
+        Primeira face: numeração, material e preço. Segunda face: código de
+        barras, código e descrição. A alça fica sem impressão."""
+        layout = print_layout
+        code = str(label.codigo or "").strip()
+        left_width = layout.RING_FACE_WIDTH - layout.RING_LEFT - layout.RING_INSET
+        code_face = layout.RING_CODE_FACE_X
+        info_x = layout.RING_INFO_X
+        info_width = layout.RING_INFO_WIDTH
+
+        if not (code.isascii() and code.isdigit() and len(code) % 2 == 0):
+            raise ValueError(f"Anel {code or 'sem código'} — o código deve ter 2, 4 ou 6 dígitos.")
+        barcode_width = self._barcode_width_dots(len(code))
+        if barcode_width + 2 * layout.RING_QUIET_ZONE > left_width:
+            raise ValueError(f"O código {code} é longo demais para a face da etiqueta de anel.")
+        barcode_x = code_face + layout.RING_LEFT + (left_width - barcode_width) // 2
+
+        def clean(value: str) -> str:
+            return " ".join(self._escape(value).replace("\\", " ").split())
+
+        def field(x: int, y: int, width: int, height: int, value: str, font_width: int = 0) -> str:
+            text = clean(value)
+            if not text:
+                return ""
+            size = font_width or height
+            if len(text) * size * layout.RING_VALUE_RATIO > width:
+                raise ValueError(f"Anel {code} — o campo {text!r} não cabe na etiqueta.")
+            return f"^FO{x},{y}^FB{width},1,0,C,0^A{REGULAR_FONT}N,{height},{size}^FD{text}^FS"
+
+        # Texto simples sem ^FB: o firmware não deve redistribuir palavras
+        # nem sobrepor o excedente. O corte é feito no nome, antes de gerar ZPL.
+        name = unicodedata.normalize("NFC", clean(self._format_value(label.descricao)))
+        name = name[:layout.RING_DESCRIPTION_MAX_CHARS].rstrip()
+        name_field = ""
+        if name:
+            available = layout.RING_FACE_WIDTH - layout.RING_LEFT - layout.RING_DESCRIPTION_RIGHT
+            units = sum(
+                layout.RING_GLYPH_NARROW if c in " Iil!.,:;|'" else
+                layout.RING_GLYPH_WIDE if c in "MWmw@%&" else layout.RING_GLYPH_NORMAL
+                for c in name
+            )
+            font_width = min(layout.RING_DESCRIPTION_WIDTH, int(available / units))
+            name_x = code_face + layout.RING_LEFT + max(0, (left_width - math.ceil(units * font_width)) // 2)
+            name_field = (
+                f"^FO{name_x},{layout.RING_DESCRIPTION_Y}"
+                f"^A{REGULAR_FONT}N,{layout.RING_DESCRIPTION_FONT},{font_width}^FD{name}^FS"
+            )
+
+        number = self._format_value(label.numero).strip()
+        match = re.fullmatch(r"(?:(?:aro|n[º°o.]?)\s*)?(\d+)(?:[.,]0+)?", number, re.IGNORECASE)
+        if match:
+            number = f"Nº {match.group(1)}"
+        elif number in {"-", "—", "–"}:
+            number = ""
+        material = clean(self._format_value(label.categoria))
+        if not material:
+            raise ValueError(f"Anel {code} — falta o material.")
+        material_width = min(layout.RING_CATEGORY_FONT, int(info_width / (len(material) * layout.RING_TEXT_RATIO)))
+        price = ""
+        if label.preco is not None:
+            if not math.isfinite(label.preco):
+                raise ValueError(f"Anel {code} — confira o preço antes de imprimir.")
+            price = f"R$ {label.preco:.2f}".replace(".", ",")
+        lines = [
+            "^XA", "^CI28", f"^PW{layout.RING_WIDTH}", f"^LL{layout.RING_HEIGHT}",
+            f"^FO{barcode_x},{layout.RING_BARCODE_Y}",
+            f"^BY{self.BARCODE_MODULE_WIDTH}",
+            f"^BCN,{layout.RING_BARCODE_HEIGHT},N,N,N",
+            f"^FD>;{code}^FS",
+            field(code_face + layout.RING_LEFT, layout.RING_CODE_Y, left_width, layout.RING_CODE_FONT, code),
+            name_field,
+            field(info_x, layout.RING_SIZE_Y, info_width, layout.RING_SIZE_FONT, number),
+            field(info_x, layout.RING_CATEGORY_Y, info_width, layout.RING_CATEGORY_FONT,
+                  material, material_width),
+            field(info_x, layout.RING_PRICE_Y, info_width, layout.RING_PRICE_FONT, price),
+            "^XZ",
+        ]
+        return "\n".join(filter(None, lines))

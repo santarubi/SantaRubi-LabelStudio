@@ -24,10 +24,10 @@ ICON_ASSET = PROJECT_ROOT / "assets" / "santa-rubi-app.ico"
 
 
 class ProductVersionTests(unittest.TestCase):
-    def test_candidate_version_is_1_2_0(self):
-        self.assertEqual(VERSION, (1, 2, 0))
-        self.assertEqual(APP_VERSION, "v1.2.0")
-        self.assertEqual(WINDOWS_VERSION, (1, 2, 0, 0))
+    def test_candidate_version_is_1_3_0(self):
+        self.assertEqual(VERSION, (1, 3, 0))
+        self.assertEqual(APP_VERSION, "v1.3.0")
+        self.assertEqual(WINDOWS_VERSION, (1, 3, 0, 0))
 
     def test_branding_uses_official_version_source(self):
         self.assertEqual(BRANDING_VERSION, APP_VERSION)
@@ -40,8 +40,8 @@ class ProductVersionTests(unittest.TestCase):
 
     def test_windows_metadata_is_generated_from_official_version(self):
         metadata = render_windows_version_info(PROJECT_ROOT)
-        self.assertIn("filevers=(1, 2, 0, 0)", metadata)
-        self.assertIn("ProductVersion', 'v1.2.0'", metadata)
+        self.assertIn("filevers=(1, 3, 0, 0)", metadata)
+        self.assertIn("ProductVersion', 'v1.3.0'", metadata)
         self.assertIn("OriginalFilename', 'Santa Rubi Label Studio.exe'", metadata)
 
     def test_checked_in_windows_metadata_matches_generated_metadata(self):
@@ -93,6 +93,25 @@ class ReleaseSpecTests(unittest.TestCase):
         self.assertIn('str(load_version(PROJECT_ROOT)["APP_VERSION"])', smoke_script)
 
 
+class SmokeScriptTests(unittest.TestCase):
+    def test_original_checks_are_all_required(self):
+        from scripts.smoke_release import CHECKS
+
+        self.assertEqual(
+            CHECKS, ("started_and_alive", "isolated_app_data_created", "independent_working_directory")
+        )
+        self.assertIn("all(result[check] is True for check in CHECKS)", SMOKE_SCRIPT.read_text(encoding="utf-8"))
+
+    def test_startup_wait_is_conditional_and_bounded(self):
+        from scripts.smoke_release import STARTUP_TIMEOUT_SECONDS
+
+        self.assertGreater(STARTUP_TIMEOUT_SECONDS, 5.0)
+        self.assertLessEqual(STARTUP_TIMEOUT_SECONDS, 120.0)
+        smoke_script = SMOKE_SCRIPT.read_text(encoding="utf-8")
+        self.assertNotIn("time.sleep(wait_seconds)", smoke_script)
+        self.assertIn("wait_seconds: float = 5.0", smoke_script)
+
+
 class ReleaseInfoTests(unittest.TestCase):
     def test_release_info_contains_integrity_data_without_personal_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -105,7 +124,7 @@ class ReleaseInfoTests(unittest.TestCase):
                 signed=False,
             )
 
-            self.assertIn("Versão: v1.2.0", info)
+            self.assertIn("Versão: v1.3.0", info)
             self.assertIn(f"SHA-256: {sha256_file(executable)}", info)
             self.assertIn("Arquitetura: Windows x64", info)
             self.assertIn("Não assinado (NotSigned)", info)
