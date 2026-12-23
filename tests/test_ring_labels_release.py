@@ -248,8 +248,11 @@ class QueueFlowTests(unittest.TestCase):
         ring = api_product("171010", "ANEL")
         ring.attributes["categoria_visual"] = "BANHADO OURO"
         self.tab.add_product_to_queue(ring)
-        self.dispatch(True)
+        # Rodada 02: anel do Jueri, mesmo com material, nunca vai sozinho ao rolo de anel.
+        self.dispatch(True).assert_called_once_with(self.root, 2, 0, pending=2)
         self.dispatch(False)
+        self.dispatch("pending")
+        self.assertTrue(all("^PW760" not in call.args[0] for call in self.send.call_args_list))
         self.assertTrue(self.tab.print_queue.is_empty())
         self.assertEqual(self.config, snapshot)
         self.assertEqual(self.manager.saved, [])

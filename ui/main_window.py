@@ -25,7 +25,7 @@ from app.api.products import ProductsAPI
 from core.column_sort import ColumnSorter, numeric_or_text
 from core.catalog_product import CatalogProduct
 from core.config import ConfigManager
-from core.queue_feedback import describe_queue_addition
+from core.queue_feedback import describe_inclusions
 from core.table_state import apply_column_widths, apply_sorter_state, get_column_widths, get_sorter_state
 from ui.catalog_tab import CatalogTab
 from ui.branding import APP_NAME, APP_VERSION, AboutDialog, apply_window_icon
@@ -344,7 +344,7 @@ class MainWindow:
         self._record_jueri_search_history(panel)
         self._update_jueri_sync_status()
 
-    def _on_jueri_products_selected(self, products: list[Product]) -> None:
+    def _on_jueri_products_selected(self, products: list[Product]) -> str:
         """Produtos escolhidos na pesquisa Jueri entram na MESMA fila de
         impressão (PrintQueue) que a aba Planilha Excel usa — nenhuma
         lógica de fila é implementada aqui: só converte cada produto
@@ -355,18 +355,20 @@ class MainWindow:
 
         Não muda mais de aba automaticamente (Melhoria 1) — o usuário
         continua na API Jueri e só vê a fila quando clicar manualmente em
-        Planilha Excel."""
-        added = 0
-        updated = 0
-        for product in products:
-            catalog_product = self._map_jueri_product_for_print(product)
-            if self.catalog_tab.print_queue.contains(catalog_product):
-                updated += 1
-            else:
-                added += 1
-            self.catalog_tab.add_product_to_queue(catalog_product)
+        Planilha Excel.
 
+        Devolve a mensagem do que de fato entrou na fila: inclusões
+        canceladas pelo operador não são anunciadas como adicionadas."""
+        message = self._add_jueri_products_to_queue(products)
         self._refresh_jueri_queue_summary()
+        return message
+
+    def _add_jueri_products_to_queue(self, products: list[Product]) -> str:
+        results = [
+            self.catalog_tab.add_product_to_queue(self._map_jueri_product_for_print(product))
+            for product in products
+        ]
+        return describe_inclusions(results)
 
     def _map_jueri_product_for_print(self, product: Product) -> CatalogProduct:
         """Mapeia a classificação usada na etiqueta sem alterar Product.
@@ -374,12 +376,28 @@ class MainWindow:
         A API continua entregando os mesmos IDs e o conversor continua
         produzindo o mesmo CatalogProduct. Somente o valor de `categoria`
         usado pela fila recebe o nome da subcategoria vigente no Jueri.
+        Os nomes originais de categoria e subcategoria ficam em
+        `categoria_visual`/`subcategoria_visual`, só para classificar o
+        modelo da etiqueta e conferir conflitos com a planilha.
         """
         catalog_product = product.to_catalog_product()
         subcategoria = None
         if self._jueri_categories_api is not None:
             subcategoria = self._jueri_categories_api.nome_subcategoria(product.fk_subcategoria_id)
-        return replace(catalog_product, categoria=subcategoria or "")
+        attributes = {
+            **catalog_product.attributes,
+            "categoria_visual": self._cached_jueri_category(product) or "",
+            "subcategoria_visual": subcategoria or "",
+        }
+        return replace(catalog_product, categoria=subcategoria or "", attributes=attributes)
+
+    def _cached_jueri_category(self, product: Product) -> str | None:
+        """Nome da categoria apenas se o cache de categorias já estiver
+        carregado: a inclusão na fila nunca dispara requisição nova."""
+        api = self._jueri_categories_api
+        if api is None or getattr(api, "_categoria_por_id", {}) is None:
+            return None
+        return api.nome_categoria(product.fk_categoria_id)
 
     def _record_jueri_search_history(self, dialog: JueriSearchPanel) -> None:
         entry = {
@@ -546,19 +564,11 @@ class MainWindow:
             for iid in selected_ids
             if 0 <= int(iid) < len(self.jueri_last_search_results)
         ]
-        added = 0
-        updated = 0
-        for product in products:
-            catalog_product = self._map_jueri_product_for_print(product)
-            if self.catalog_tab.print_queue.contains(catalog_product):
-                updated += 1
-            else:
-                added += 1
-            self.catalog_tab.add_product_to_queue(catalog_product)
+        message = self._add_jueri_products_to_queue(products)
 
         self._refresh_jueri_queue_summary()
         if self.jueri_search_panel is not None:
-            self.jueri_search_panel.feedback_var.set(describe_queue_addition(added, updated))
+            self.jueri_search_panel.feedback_var.set(message)
 
     def _on_clear_jueri_results(self) -> None:
         self.jueri_last_search_results = []

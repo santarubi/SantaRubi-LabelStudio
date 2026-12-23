@@ -64,9 +64,10 @@ feita em um lugar vale para as duas.
   operador pode retirar da fila apenas as etiquetas impressas; itens do
   outro rolo, pendentes ou incluídos durante a impressão permanecem. Erros
   nunca descartam a fila.
-- Anéis vindos só do Jueri não trazem o material: ficam em um grupo próprio,
-  que só imprime no modelo Padrão após confirmação explícita. A etiqueta de
-  anel desses produtos pode ser gerada incluindo-os pela planilha Excel.
+- Anéis vindos só do Jueri (ANEL ou ALIANÇA na categoria ou na
+  subcategoria) ficam em um grupo próprio, que só imprime no modelo Padrão
+  após confirmação explícita. A etiqueta de anel desses produtos é gerada
+  incluindo-os pela planilha Excel, que traz o material homologado.
 - Log de cada trabalho de impressão (`data/print_log.txt`): horário,
   produtos, etiquetas, tempo total e resultado.
 

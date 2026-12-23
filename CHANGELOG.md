@@ -27,13 +27,17 @@ checkpoint de mesmo nome.
   ordem: BANHADO OURO, BANHADO PRATA, AÇO INOX - PRATA, AÇO INOX - DOURADO e
   PRATA 925. No Excel, material ausente ou conflitante bloqueia o lote de
   anéis e informa o código, sem impedir o lote Padrão.
-- Anéis vindos só do Jueri (sem material na API) ficam em grupo próprio: não
-  bloqueiam os anéis do Excel e só imprimem no modelo Padrão da v1.2.0 após
-  escolha e confirmação explícitas do operador.
+- Anéis vindos só do Jueri, reconhecidos na categoria ou na subcategoria,
+  ficam em grupo próprio: não bloqueiam os anéis do Excel e só imprimem no
+  modelo Padrão da v1.2.0 após escolha e confirmação explícitas do
+  operador. A etiqueta especial de anel usa somente o material da planilha.
 - Consolidação determinística do mesmo código vindo do Excel e do Jueri
   (`core/queue_consolidation.py`): vale o cadastro do Excel, as quantidades
-  são somadas e divergências de descrição, preço, numeração, categoria ou
-  material são apresentadas ao operador, que escolhe a origem ou cancela.
+  são somadas e divergências de descrição, preço, numeração, categoria,
+  classificação (ex. ANEL x COLAR, ANEL x ALIANÇA) ou material são
+  apresentadas ao operador, que escolhe a origem ou cancela. Diferenças só
+  de acento não são conflito. Inclusões canceladas não são anunciadas como
+  adicionadas; em seleção múltipla, a mensagem informa as canceladas.
 - Seletor de rolo antes de cada impressão da fila: Padrão 30 × 15 mm (3
   colunas) ou Anel 95 × 12 mm (1 coluna), com quantidade por formato,
   impressão de uma etiqueta de anel de teste e cancelamento sem perda da

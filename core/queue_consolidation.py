@@ -12,19 +12,26 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from enum import Enum
 
 from core.catalog_product import CatalogProduct
 from core.label_classification import (
     ORIGIN_EXCEL,
     ORIGIN_JUERI,
-    LabelKind,
-    label_kind,
-    material_name,
+    classification_text,
+    has_type,
+    materials,
     origin,
-    ring_material,
+    ring_types,
 )
 from core.print_item import PrintItem, normalize_quantity
 from core.print_queue import PrintQueue
+
+
+class InclusionResult(Enum):
+    ADDED = "adicionado"
+    UPDATED = "atualizado"
+    CANCELLED = "cancelado"
 
 
 @dataclass(frozen=True)
@@ -62,26 +69,32 @@ def _price(value: float | None) -> str:
     return "" if value is None else f"R$ {value:.2f}".replace(".", ",")
 
 
-def _material(product: CatalogProduct) -> str:
-    try:
-        return ring_material(product)
-    except ValueError:
-        return ""
+def _materials_text(product: CatalogProduct) -> str:
+    return " / ".join(sorted(materials(product)))
+
+
+def _classification_pairs(excel: CatalogProduct, jueri: CatalogProduct) -> list[tuple[str, str, str]]:
+    """Tipo e material vêm de qualquer campo de classificação das duas origens.
+    Diferenças só de acento, caixa ou plural são equivalentes; tipo ou
+    material ausente em uma das origens não é divergência."""
+    if not ring_types(excel) and not ring_types(jueri):
+        return [("Categoria", _text(excel.display_category), _text(jueri.display_category))]
+    pairs = []
+    if has_type(excel) and has_type(jueri) and ring_types(excel) != ring_types(jueri):
+        pairs.append(("Classificação", classification_text(excel), classification_text(jueri)))
+    if materials(jueri) and materials(excel) != materials(jueri):
+        pairs.append(("Material", _materials_text(excel), _materials_text(jueri)))
+    return pairs
 
 
 def find_conflicts(excel: CatalogProduct, jueri: CatalogProduct) -> tuple[FieldConflict, ...]:
-    """Compara apenas o que chega impresso na etiqueta resultante (a do Excel)."""
+    """Compara os dados impressos e a classificação que escolhe o modelo da etiqueta."""
     pairs = [
         ("Descrição", _text(excel.descricao), _text(jueri.descricao)),
         ("Preço", _price(excel.preco), _price(jueri.preco)),
         ("Numeração", _number(excel.numeracao), _number(jueri.numeracao)),
+        *_classification_pairs(excel, jueri),
     ]
-    if label_kind(excel) is LabelKind.STANDARD:
-        pairs.append(("Categoria", _text(excel.display_category), _text(jueri.display_category)))
-    else:
-        jueri_material = material_name(jueri.display_category)
-        if jueri_material:
-            pairs.append(("Material", _material(excel), jueri_material))
     return tuple(FieldConflict(name, left, right) for name, left, right in pairs if left != right)
 
 
@@ -94,6 +107,10 @@ def plan_addition(queue: PrintQueue, product: CatalogProduct, quantity: object) 
         return QueueAddition(product, quantity, existing)
     excel, jueri = origins[ORIGIN_EXCEL], origins[ORIGIN_JUERI]
     return QueueAddition(product, quantity, existing, excel, jueri, find_conflicts(excel, jueri))
+
+
+def inclusion_result(plan: QueueAddition) -> InclusionResult:
+    return InclusionResult.ADDED if plan.existing is None else InclusionResult.UPDATED
 
 
 def apply_addition(queue: PrintQueue, plan: QueueAddition, chosen: CatalogProduct | None = None) -> PrintItem:

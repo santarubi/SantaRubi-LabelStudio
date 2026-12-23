@@ -92,7 +92,7 @@ class JueriSearchPanel(ttk.Frame):
         self,
         parent: tk.Misc,
         products_api: ProductsAPI,
-        on_add_selected: Callable[[list[Product]], None] | None = None,
+        on_add_selected: Callable[[list[Product]], str | None] | None = None,
         initial_query: str = "",
         initial_data_inicial: str = "",
         initial_data_final: str = "",
@@ -634,9 +634,12 @@ class JueriSearchPanel(ttk.Frame):
         return products
 
     def _add_products(self, products: list[Product]) -> None:
-        if self.on_add_selected is not None:
-            self.on_add_selected(products)
-        self.feedback_var.set(f"{len(products)} produto(s) adicionado(s) à fila.")
+        """Quem trata a inclusão devolve a mensagem do resultado real
+        (inclusive cancelamentos); sem ela, mantém o aviso da v1.2.0."""
+        message = self.on_add_selected(products) if self.on_add_selected is not None else None
+        if not isinstance(message, str):
+            message = f"{len(products)} produto(s) adicionado(s) à fila."
+        self.feedback_var.set(message)
 
     def _on_add_selected(self) -> None:
         products = self._selected_products()
@@ -692,7 +695,7 @@ class ProductSearchDialog(tk.Toplevel):
         self,
         parent: tk.Misc,
         products_api: ProductsAPI,
-        on_add_selected: Callable[[list[Product]], None] | None = None,
+        on_add_selected: Callable[[list[Product]], str | None] | None = None,
         initial_query: str = "",
         initial_data_inicial: str = "",
         initial_data_final: str = "",

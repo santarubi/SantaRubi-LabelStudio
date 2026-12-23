@@ -15,7 +15,8 @@ from core.catalog_product import CatalogProduct
 from core.text_normalize import normalize_search_text
 
 # O Excel pode acrescentar qualificadores ao tipo (ex. ANEL REGULÁVEL CRAVEJADO).
-_RING_TYPE = re.compile(r"^(?:anel|aneis|alianca|aliancas)(?:$|[\W_])")
+_RING_TYPE = re.compile(r"^(anel|aneis|alianca|aliancas)(?:$|[\W_])")
+_RING_TYPE_NAMES = {"anel": "ANEL", "aneis": "ANEL", "alianca": "ALIANÇA", "aliancas": "ALIANÇA"}
 
 _MATERIALS = {
     "banhado ouro": "BANHADO OURO",
@@ -56,12 +57,36 @@ def origin(product: CatalogProduct) -> str | None:
 
 def is_ring(product: CatalogProduct) -> bool:
     """O tipo vem da classificação. A descrição livre não muda o rolo."""
-    return any(_RING_TYPE.match(normalize_search_text(value)) for value in _classifications(product))
+    return bool(ring_types(product))
+
+
+def ring_types(product: CatalogProduct) -> frozenset[str]:
+    """Tipos de anel presentes em qualquer campo de classificação (singular e plural se equivalem)."""
+    matches = (_RING_TYPE.match(normalize_search_text(value)) for value in _classifications(product))
+    return frozenset(_RING_TYPE_NAMES[match.group(1)] for match in matches if match)
+
+
+def has_type(product: CatalogProduct) -> bool:
+    """Há classificação de tipo (qualquer valor que não seja só material)?"""
+    return any(normalize_search_text(value) and not material_name(value) for value in _classifications(product))
+
+
+def materials(product: CatalogProduct) -> frozenset[str]:
+    return frozenset(name for name in map(material_name, _classifications(product)) if name)
+
+
+def classification_text(product: CatalogProduct) -> str:
+    """Todos os valores de classificação do produto, material primeiro, sem repetir equivalentes."""
+    seen: dict[str, str] = {}
+    for value in sorted(_classifications(product), key=lambda value: material_name(value) is None):
+        text = " ".join(str(value or "").split())
+        seen.setdefault(normalize_search_text(text), text)
+    return " / ".join(text for key, text in seen.items() if key)
 
 
 def ring_material(product: CatalogProduct) -> str:
     """Só usa um acabamento inequívoco, sem inferir pelo preço ou fornecedor."""
-    found = {name for name in map(material_name, _classifications(product)) if name}
+    found = set(materials(product))
     if len(found) > 1:
         raise ValueError(f"Código {product.codigo} — materiais diferentes em CATEGORIA e SUBCATEGORIA.")
     if not found:
@@ -70,14 +95,12 @@ def ring_material(product: CatalogProduct) -> str:
 
 
 def label_kind(product: CatalogProduct) -> LabelKind:
-    """Anel do Jueri sem material fica separado: não trava os anéis válidos
-    nem vai ao rolo Padrão sem confirmação. Anéis do Excel continuam no lote
-    de anéis, que é bloqueado se o cadastro estiver incompleto."""
+    """Anel do Jueri (em categoria ou subcategoria) fica sempre no grupo
+    separado: a etiqueta especial de anel só usa o material homologado da
+    planilha, e o rolo Padrão exige confirmação. Anéis do Excel continuam no
+    lote de anéis, que é bloqueado se o cadastro estiver incompleto."""
     if not is_ring(product):
         return LabelKind.STANDARD
     if origin(product) == ORIGIN_JUERI:
-        try:
-            ring_material(product)
-        except ValueError:
-            return LabelKind.RING_WITHOUT_MATERIAL
+        return LabelKind.RING_WITHOUT_MATERIAL
     return LabelKind.RING

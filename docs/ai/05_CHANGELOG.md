@@ -125,8 +125,11 @@ Registrar apenas mudanças relevantes para o projeto.
 
 - ZPL convencional idêntico à v1.2.0 (comparação byte a byte, zero
   divergências). Integração Jueri, planilha e configurações inalteradas.
-- Produtos Jueri recebem apenas `categoria` (nome de `fk_categoria_id`). Um
-  anel vindo só do Jueri fica em grupo próprio e pode ser impresso no modelo
+- Produtos Jueri, pelo caminho real da interface, recebem em `categoria` o
+  nome da subcategoria (valor impresso pela v1.2.0); os nomes de categoria e
+  subcategoria ficam em `categoria_visual`/`subcategoria_visual`, a partir do
+  cache já carregado. Um anel vindo só do Jueri, reconhecido em qualquer dos
+  dois campos, fica em grupo próprio e pode ser impresso no modelo
   convencional da v1.2.0 mediante confirmação explícita do operador.
 
 ---

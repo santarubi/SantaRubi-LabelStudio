@@ -44,8 +44,14 @@ from core.print_queue import PrintQueue
 from core.label_classification import LabelKind, label_kind, ring_material
 from core.print_queue_adapter import PrintQueueAdapter
 from core.printer import PrinterService
-from core.queue_consolidation import QueueAddition, apply_addition, plan_addition
-from core.queue_feedback import describe_queue_addition
+from core.queue_consolidation import (
+    InclusionResult,
+    QueueAddition,
+    apply_addition,
+    inclusion_result,
+    plan_addition,
+)
+from core.queue_feedback import describe_inclusions
 from core.table_state import apply_column_widths, get_column_widths
 from core.zpl_builder import ZplBuilder
 from ui.toast import Toast
@@ -91,7 +97,7 @@ class _RollDialog(simpledialog.Dialog):
         if self.pending:
             quantity = "1 etiqueta" if self.pending == 1 else f"{self.pending} etiquetas"
             ttk.Label(master, style="Subtitle.TLabel",
-                      text="Anéis do Jueri sem material: a etiqueta de anel pode ser gerada pela planilha Excel.").pack(
+                      text="Anéis do Jueri: a etiqueta especial de anel só é gerada pela planilha Excel.").pack(
                 anchor="w", padx=12, pady=(8, 2))
             ttk.Button(master, style="App.TButton",
                        text=f"Anéis do Jueri no modelo Padrão · 30 × 15 mm    •    {quantity}",
@@ -727,43 +733,38 @@ class CatalogTab:
             messagebox.showinfo(APP_TITLE, "Selecione ao menos um produto para adicionar à fila.")
             return
 
-        added = 0
-        updated = 0
+        results = []
         for iid in selected_ids:
             product = self.catalog_filtered_products[int(iid)]
-            existed = self.print_queue.contains(product)
             print_item = self.service.create_print_item(product)
-            if not self._include_in_queue(product, print_item.quantity):
-                continue
-            if existed:
-                updated += 1
-            else:
-                added += 1
+            results.append(self._include_in_queue(product, print_item.quantity))
 
         self._refresh_queue_view()
-        self.catalog_toast.show(describe_queue_addition(added, updated))
+        self.catalog_toast.show(describe_inclusions(results))
 
-    def add_product_to_queue(self, product: CatalogProduct) -> None:
+    def add_product_to_queue(self, product: CatalogProduct) -> InclusionResult:
         """Ponto de entrada público para origens externas ao Catálogo
         Integrado (ex.: seleção múltipla na pesquisa Jueri) alimentarem
         esta mesma fila — reaproveita exatamente a mesma PrintQueue e a
         mesma regra de deduplicação usada pela tabela do catálogo, sem
         nenhuma lógica nova. A quantidade inicial vem de
-        attributes["default_quantity"] (mesma convenção do Excel)."""
+        attributes["default_quantity"] (mesma convenção do Excel).
+        Devolve o que de fato aconteceu, para quem chamou informar o operador."""
         default_quantity = product.attributes.get("default_quantity")
-        self._include_in_queue(product, default_quantity)
+        result = self._include_in_queue(product, default_quantity)
         self._refresh_queue_view()
+        return result
 
-    def _include_in_queue(self, product: CatalogProduct, quantity: object) -> bool:
+    def _include_in_queue(self, product: CatalogProduct, quantity: object) -> InclusionResult:
         """A regra de consolidação vive em core; aqui só se pergunta ao operador."""
         plan = plan_addition(self.print_queue, product, quantity)
         chosen = None
         if plan.conflicts:
             chosen = _ConflictDialog(self._tk_root, plan).result
             if chosen is None:
-                return False
+                return InclusionResult.CANCELLED
         apply_addition(self.print_queue, plan, chosen)
-        return True
+        return inclusion_result(plan)
 
     def _on_remove_from_queue(self) -> None:
         if self._printing_in_progress or self._selected_queue_codigo is None:
@@ -986,7 +987,7 @@ class CatalogTab:
                 roll = "Padrão 30 × 15 mm"
                 kind = label_kind(item.product)
                 if kind is LabelKind.RING_WITHOUT_MATERIAL:
-                    roll = "Anel · material indisponível no Jueri"
+                    roll = "Anel do Jueri · Padrão só com confirmação"
                 elif kind is LabelKind.RING:
                     try:
                         material = ring_material(item.product)
@@ -1151,9 +1152,9 @@ class CatalogTab:
         codes = ", ".join(item.product.codigo for item in items)
         return messagebox.askyesno(
             APP_TITLE,
-            f"Anéis do Jueri sem material: {codes}.\n\n"
-            "O material necessário para a etiqueta especial de anel não está disponível na API Jueri. "
-            "A etiqueta especial pode ser gerada incluindo o produto pela planilha Excel.\n\n"
+            f"Anéis do Jueri: {codes}.\n\n"
+            "A etiqueta especial de anel usa somente o material cadastrado na planilha Excel. "
+            "Para gerá-la, inclua o produto pela planilha Excel.\n\n"
             "Imprimir estes itens no modelo convencional (Padrão · 30 × 15 mm · 3 colunas)?",
             icon="warning",
         )

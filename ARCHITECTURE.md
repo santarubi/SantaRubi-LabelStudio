@@ -261,22 +261,36 @@ classificam.
 - `ring_material()`: um dos cinco materiais; ausente ou conflitante gera
   `ValueError` com o código.
 - `label_kind()`: `STANDARD`, `RING` ou `RING_WITHOUT_MATERIAL`. Este último
-  vale só para anéis de origem Jueri sem material: formam um grupo próprio,
-  impresso no modelo Padrão apenas após confirmação explícita. Anéis do
-  Excel sem material continuam no lote de anéis, que é bloqueado sem
-  afetar o lote Padrão.
+  vale para todo anel de origem Jueri, reconhecido na categoria ou na
+  subcategoria: forma um grupo próprio, impresso no modelo Padrão apenas
+  após confirmação explícita. A etiqueta especial de anel nunca é
+  habilitada automaticamente para o Jueri. Anéis do Excel sem material
+  continuam no lote de anéis, que é bloqueado sem afetar o lote Padrão.
+- Produtos do Jueri: `MainWindow._map_jueri_product_for_print()` mantém
+  `categoria` com o nome da subcategoria (valor impresso pela v1.2.0) e
+  guarda os nomes originais de categoria e subcategoria em
+  `categoria_visual`/`subcategoria_visual`. O nome da categoria vem só do
+  cache já carregado da `CategoriesAPI`: a inclusão na fila não faz
+  requisição nova. Sem cache, o campo fica vazio, sem inferência.
 
 ### 7.2 Consolidação entre origens (v1.3.0)
 
 `core/queue_consolidation.py` trata o mesmo código incluído pelo Excel e
 pelo Jueri. `plan_addition()` não altera a fila: apenas identifica a origem
 Excel e a Jueri e lista os conflitos nos dados impressos (descrição, preço,
-numeração; categoria no modelo Padrão; material no anel). `apply_addition()`
+numeração; categoria no modelo Padrão) e na classificação, lida de qualquer
+campo das duas origens: tipo (anel/aliança contra outro tipo ou contra não
+anel) e material. Diferenças só de acento, caixa ou plural são
+equivalentes; material ausente no Jueri não é divergência. O conflito
+mostra a classificação completa de cada origem. `apply_addition()`
 usa o cadastro do Excel, ou o escolhido pelo operador, e soma as
 quantidades. Usa somente a API pública da `PrintQueue`, que fica inalterada.
 Inclusões da mesma origem mantêm o comportamento da v1.2.0
 (`add_or_increment`, preservando o primeiro cadastro). A interface só
-apresenta o conflito ao operador.
+apresenta o conflito ao operador. `CatalogTab.add_product_to_queue()`
+devolve `InclusionResult` (adicionado, atualizado ou cancelado), e as
+mensagens da pesquisa e do histórico do Jueri contam apenas o que de fato
+entrou na fila.
 
 ## 8. LabelData
 
